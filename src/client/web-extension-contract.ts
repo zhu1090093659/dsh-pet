@@ -23,7 +23,7 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /** One keyed, root-scoped page inside the Web Extensions parent section. */
     'web-ui.extension': {

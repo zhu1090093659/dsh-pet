@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PetRenderer, PetRendererContext } from '../../../contracts/renderer.ts'
 import type { PetDefinition } from '../../../registry.ts'
 import { defaultPetRendererRegistry } from '../registry.ts'

@@ -12,7 +12,7 @@ import { PetRendererSwitch } from './PetRendererSwitch.tsx'
 import { defaultPetRendererRegistry } from './registry.ts'
 import type { PetRenderer } from '../../contracts/renderer.ts'
 import type { PetDefinition } from '../../registry.ts'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 function definition(renderer?: string): PetDefinition {
   return { id: 'x', displayName: 'X', description: '', renderer, cell: { width: 1, height: 1 }, columns: 8, rows: [], atlasRows: 9, tracks: {}, atlasUrl: '', manifestUrl: '' } as unknown as PetDefinition

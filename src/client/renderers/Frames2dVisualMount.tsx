@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PetDefinition } from '../../registry.ts'
 import type { ActivityPhase } from '../../state.ts'
 import { createPhaseStream, type PhaseStream } from '../phase-stream.ts'
