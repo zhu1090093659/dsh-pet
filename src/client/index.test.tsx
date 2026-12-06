@@ -1,17 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The global pet entry container opts into the L2 semantic attributes
- * (issue #506): the apply body mounts [data-dsh-pet-root] with
- * data-dsh-plugin="pet" so skins can target the pet subtree. The same
- * tests pin the fiber-lifecycle contract (issue #785): a hot-reloaded or
- * re-injected bundle instance must never leave the previous React root,
- * container, or settings subscription behind, so the page always holds
- * exactly one [data-dsh-pet-root].
- */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-// The npm SDK's client half is a closure-factory bundle for the GUI's
-// __ModuleLoader__ (not importable under vitest); provide defineStore /
-// createSnapshotStore (same fake-store pattern as the settings-card tests).
 vi.mock('@deepseek-ai/dsh-client-store', () => ({
   defineStore: (spec: {
     init: () => unknown
@@ -55,7 +43,6 @@ beforeAll(() => {
   document.documentElement.lang = 'zh'
 })
 
-/** A client root context with observable fiber disposal. */
 interface FakeClientLifecycle {
   ctx: ClientContext
   dispose(): void
@@ -63,17 +50,12 @@ interface FakeClientLifecycle {
   emitSettings(): void
   sessionsListenerCount(): number
   setEnabled(enabled: boolean): void
-  /** Namespaces the family settings binder was asked for (empty without one). */
   boundNamespaces(): string[]
-  /** Namespaces the framework translate seat was bound for. */
   localeSeats(): string[]
-  /** Publish the family settings binder, as the aggregate's async mount does. */
   publishFamilyBinder(enabled: boolean): void
-  /** Move the shared mirror to another state and notify its subscribers. */
   settleFallback(status: FallbackStatus): void
 }
 
-/** The states the shared per-entry mirror can report for the pet namespace. */
 type FallbackStatus = 'ready' | 'loading' | 'unavailable'
 
 const activeLifecycles: FakeClientLifecycle[] = []
@@ -84,17 +66,8 @@ afterEach(() => {
 })
 
 interface FakeContextOptions {
-  /** Provide the dsh-web-settings family binder, as the group plugin does. */
   familyBinder?: boolean
-  /** Initial value of the settings section the bound form answers with. */
   enabled?: boolean
-  /**
-   * What the shared per-entry form answers before any family binder exists.
-   * The aggregate renames the pet row to 'web-ui-pet', so the family alias
-   * 'pet' is never a served key there and the fallback reports unavailable.
-   * 'loading' is the state a host-persisted mirror starts in: it has published
-   * no view yet, so it answers nothing either way (#1813).
-   */
   fallbackStatus?: FallbackStatus
 }
 
@@ -105,14 +78,8 @@ function fakeContext(options: FakeContextOptions = {}): FakeClientLifecycle {
   const boundNamespaces: string[] = []
   const localeSeats: string[] = []
   let settingsValue: { enabled?: boolean } | undefined = options.enabled === undefined ? undefined : { enabled: options.enabled }
-  // The family binder is published later in the aggregate race; the shared form
-  // answers 'unavailable' until then, exactly as the wrongly-keyed fallback does.
   let binderPublished = options.familyBinder === true
   let fallbackStatus: FallbackStatus = options.fallbackStatus ?? 'ready'
-  // The shared per-entry form a standalone install answers with: the plugin's
-  // own row id IS served, so it carries the same values as the bound scope. A
-  // test that sets fallbackStatus to 'unavailable' models the aggregate, where
-  // the family alias is never a served key and the form can only report that.
   const fallbackScope = {
     getSnapshot: () => (fallbackStatus === 'ready'
       ? {
@@ -125,9 +92,6 @@ function fakeContext(options: FakeContextOptions = {}): FakeClientLifecycle {
           mode: 'host',
         }
       : {
-          // 'loading' and 'unavailable' carry no view: the first is the mirror
-          // before its first view, the second its answer for a key it never
-          // serves. Neither can answer, so neither is writable.
           status: fallbackStatus,
           writable: false,
           value: undefined,
@@ -172,34 +136,21 @@ function fakeContext(options: FakeContextOptions = {}): FakeClientLifecycle {
     },
     locale: {
       register: () => () => {},
-      // The framework translate seat for one namespace. The floating surface
-      // must be handed this function rather than the plugin's own zh/en
-      // dictionary, which resolves by <html lang> and sends every language
-      // except English to Chinese.
       bind: (namespace: string) => {
         localeSeats.push(namespace)
         return (key: string) => 'seat:' + key
       },
-      // The mount reads the active locale for a pet-declared English rank
-      // name and re-renders on a switch; this stub pins the zh default.
       getLocale: () => ({ active: 'zh', locales: [], revision: 0 }),
       subscribe: () => () => {},
     },
-    // The family binder is optional (dsh-web-settings may be absent); both
-    // answers are the shared per-entry form of this plugin's own profile entry.
     get: (name: string) => name === 'webUiSettings' && binderPublished ? familyBinder : undefined,
     configForms: {
       get: () => fallbackScope,
-      // The aggregate's mirror names the renamed row; the family alias never
-      // appears there, so the fallback lookup cannot resolve it.
       describe: () => ({
         getSnapshot: () => ({ view: { namespaces: [{ ns: 'web-ui-pet' }] } }),
       }),
     },
     slots: {
-      // Cordis runs the factory when the slot mounts and its returned
-      // disposer when the fiber disposes; mirror that so slot content
-      // (settings card subscription) is cleaned with the fiber.
       inject: (_name: string, callback: () => () => void) => {
         const dispose = callback()
         if (typeof dispose === 'function') disposers.push(dispose)
@@ -258,9 +209,6 @@ describe('pet client apply', () => {
   it('hands the floating entry the framework locale seat', () => {
     const lifecycle = fakeContext()
     apply(lifecycle.ctx)
-    // The floating surface has no session-scoped locale seat, so the mount has
-    // to bind the 'pet' namespace explicitly. Resolving copy from the plugin's
-    // own zh/en dictionary instead sent every language but English to Chinese.
     expect(lifecycle.localeSeats()).toContain('pet')
   })
 
@@ -270,7 +218,6 @@ describe('pet client apply', () => {
     const firstContainer = document.body.querySelector('[data-dsh-pet-root]')
     expect(firstContainer).not.toBeNull()
 
-    // A rebuilt bundle re-applies while the first fiber is still draining.
     const second = fakeContext()
     apply(second.ctx)
 
@@ -279,11 +226,9 @@ describe('pet client apply', () => {
     expect(roots[0]).not.toBe(firstContainer)
     expect(firstContainer!.isConnected).toBe(false)
 
-    // The first instance must not resurrect its own root.
     first.emitSettings()
     expect(document.body.querySelectorAll('[data-dsh-pet-root]')).toHaveLength(1)
 
-    // The first fiber draining later stays a no-op.
     first.dispose()
     expect(document.body.querySelectorAll('[data-dsh-pet-root]')).toHaveLength(1)
   })
@@ -292,8 +237,6 @@ describe('pet client apply', () => {
     const lifecycle = fakeContext()
     apply(lifecycle.ctx)
     expect(document.body.querySelectorAll('[data-dsh-pet-root]')).toHaveLength(1)
-    // The settings card controller subscribes to the same scope as the UI
-    // sync, so at least the sync listener is present while the fiber lives.
     expect(lifecycle.settingsListenerCount()).toBeGreaterThan(0)
 
     lifecycle.dispose()
@@ -314,8 +257,6 @@ describe('pet client apply', () => {
   })
 
   it('sweeps stale containers left behind by instances without a teardown slot (#785)', () => {
-    // A container from a bundle build that predates the teardown registry:
-    // nothing registered a teardown, so only the mount-path sweep can clear it.
     const stale = document.createElement('div')
     stale.dataset.dshPetRoot = ''
     document.body.appendChild(stale)
@@ -330,19 +271,13 @@ describe('pet client apply', () => {
   it('unsubscribes the session watch when the pet is disabled from settings', () => {
     const lifecycle = fakeContext()
     apply(lifecycle.ctx)
-    // The poll loop and the current-session watch both subscribe through
-    // ctx.effect, so exactly one sessions.list listener is live per mount.
     expect(lifecycle.sessionsListenerCount()).toBe(1)
 
-    // Toggling the plugin off tears the UI down without disposing the fiber:
-    // the session watch must go with it, or every later session-store
-    // notification keeps polling a dead pet forever.
     lifecycle.setEnabled(false)
     lifecycle.emitSettings()
     expect(lifecycle.sessionsListenerCount()).toBe(0)
     expect(document.body.querySelectorAll('[data-dsh-pet-root]')).toHaveLength(0)
 
-    // Re-enabling mounts a fresh UI with a fresh watch.
     lifecycle.setEnabled(true)
     lifecycle.emitSettings()
     expect(lifecycle.sessionsListenerCount()).toBe(1)
@@ -351,10 +286,6 @@ describe('pet client apply', () => {
 
   it('binds the family binder published AFTER apply, instead of keeping the dead fallback', () => {
     // Given a page where the aggregate mounts its inlined children behind an
-    // async fetch: at apply() time the family settings binder does not exist
-    // yet, and the shared mirror cannot resolve the 'pet' alias (the aggregate
-    // serves the renamed 'web-ui-pet' row), so a single early probe falls back
-    // to a permanently unavailable form.
     vi.useFakeTimers()
     const lifecycle = fakeContext({ fallbackStatus: 'unavailable' })
 
@@ -365,8 +296,6 @@ describe('pet client apply', () => {
     expect(lifecycle.boundNamespaces()).toEqual([])
     expect(document.body.querySelectorAll('[data-dsh-pet-root]')).toHaveLength(0)
 
-    // And when the aggregate finally publishes the binder, the settings form
-    // rebinds to the real namespace and the pet surface comes up.
     lifecycle.publishFamilyBinder(true)
     vi.advanceTimersByTime(BINDER_RETRY_MS)
 
@@ -377,10 +306,6 @@ describe('pet client apply', () => {
 
   it('keeps the retry window open while the shared form is still loading, then binds the late binder (#1813)', () => {
     // Given a shared per-entry form that has published no view yet: on the
-    // loopback page the official per-row form starts out 'loading' for a
-    // host-persisted row, and 'loading' is no more an answer than 'unavailable'
-    // is — reading it as settled adopted the fallback on sight, armed no retry,
-    // and left the aggregate's binder unpicked forever.
     vi.useFakeTimers()
     const lifecycle = fakeContext({ fallbackStatus: 'loading' })
 
@@ -391,15 +316,10 @@ describe('pet client apply', () => {
     expect(lifecycle.boundNamespaces()).toEqual([])
     expect(document.body.querySelectorAll('[data-dsh-pet-root]')).toHaveLength(0)
 
-    // And when the mirror answers with the aggregate's view — which serves the
-    // renamed 'web-ui-pet' row only, so the 'pet' alias can never answer it —
-    // the window stays open instead of settling on a form that cannot answer.
     lifecycle.settleFallback('unavailable')
     vi.advanceTimersByTime(BINDER_RETRY_MS)
     expect(lifecycle.boundNamespaces()).toEqual([])
 
-    // And when the aggregate finally publishes the binder, the form binds the
-    // real namespace and the pet surface comes up.
     lifecycle.publishFamilyBinder(true)
     vi.advanceTimersByTime(BINDER_RETRY_MS)
 
@@ -410,7 +330,6 @@ describe('pet client apply', () => {
 
   it('user gets the pet settings form through the family binder when the group plugin is mounted', () => {
     // Given a client context that provides the dsh-web-settings family binder
-    // and answers 'disabled' through the form that binder returns
     const lifecycle = fakeContext({ familyBinder: true, enabled: false })
 
     // When the pet client plugin applies
@@ -418,7 +337,6 @@ describe('pet client apply', () => {
 
     // Then the card bound the 'pet' namespace through that binder...
     expect(lifecycle.boundNamespaces()).toEqual(['pet'])
-    // ...and the pet surface followed the form it answered (disabled -> hidden)
     expect(document.body.querySelectorAll('[data-dsh-pet-root]')).toHaveLength(0)
   })
 })

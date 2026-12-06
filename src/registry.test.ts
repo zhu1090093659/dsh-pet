@@ -36,7 +36,6 @@ describe('resolvePetManifest', () => {
     expect(entry!.rows).toEqual([...DEFAULT_FRAME_COUNTS])
     expect(entry!.atlasUrl).toBe('/pet/otter/spritesheet.webp')
     expect(entry!.manifestUrl).toBe('/pet/otter/pet.json')
-    // Every track's frames/durations line up with its row count.
     expect(entry!.tracks.idle.frames.length).toBe(entry!.rows[0])
     expect(entry!.tracks.idle.durations.length).toBe(entry!.rows[0])
     expect(entry!.tracks.jumping.loop).toBe(false)
@@ -53,9 +52,7 @@ describe('resolvePetManifest', () => {
       spriteVersionNumber: 2,
     }, join(tmpdir(), 'firefly'))
     expect(entry).toBeDefined()
-    // v2 atlases carry 11 rows: the 9 animation rows plus 2 look rows.
     expect(entry!.atlasRows).toBe(11)
-    // The 9 animation rows still resolve the hatch-pet contract.
     expect(entry!.rows).toEqual([...DEFAULT_FRAME_COUNTS])
     expect(entry!.tracks.idle.frames.length).toBe(entry!.rows[0])
   })
@@ -70,7 +67,6 @@ describe('resolvePetManifest', () => {
     }, join(tmpdir(), 'whale'))
     expect(entry!.rows).toEqual([6, 8, 8, 4, 5, 8, 6, 6, 6])
     expect(entry!.tracks.idle.durations).toEqual([400, 400, 500, 400, 400, 500])
-    // Non-overridden tracks keep the contract rhythm.
     expect(entry!.tracks['running-right'].durations.length).toBe(8)
   })
 
@@ -153,7 +149,6 @@ describe('resolvePetManifest', () => {
 })
 
 describe('loadPetRegistry frames2d', () => {
-  /** Write a frames2d pet fixture: pet.json + thumb/<track>/<frame> files. */
   function writeFrames2dPet(root: string, id: string, manifest: Record<string, unknown>, files: Record<string, string[]>): string {
     const dir = join(root, 'assets', id)
     mkdirSync(dir, { recursive: true })
@@ -201,7 +196,6 @@ describe('loadPetRegistry frames2d', () => {
         'thumb/idle/miku_2_260.webp',
       ])
       expect(entry?.atlasUrl).toBe('/pet/miku/thumb/idle/miku_1_200.webp')
-      // The browser view carries the frames2d block.
       const view = petEntryView(entry!)
       expect(view.frames2d?.tracks.idle?.frames).toHaveLength(2)
     } finally {
@@ -314,13 +308,6 @@ describe('loadPetRegistry', () => {
       dshPetsDir: '',
     })
 
-    // The repo checkout also resolves doro and miku (frames2d gameplay pets),
-    // jyn, jyn-foxtail and jyn-loli (frames2d gameplay pets), long-niang
-    // (sprite2d pet), starry-doll and deep-chan (community sprite2d pets) from
-    // assets/; the npm files whitelist excludes them (Workshop delivery), so
-    // npm installs see the atlas pets until a Workshop install lands them
-    // under $DSH_HOME/pets. blue-throated-bee-eater ships bundled alongside
-    // the other atlas pets.
     expect(registry.entries.map(entry => entry.id)).toEqual([
       'blue-throated-bee-eater',
       'deep-chan',
@@ -374,9 +361,6 @@ describe('loadPetRegistry', () => {
       readFileSync(petAtlasFile(registry.byId('whale-girl-refined')!)),
     )).toBe(false)
     expect(registry.defaultEntry().id).toBe('whale-girl')
-    // Both built-in whales and every override-free pet share the one slow
-    // global rhythm (user request: all pets were too fast at the legacy
-    // hatch-pet contract pace).
     for (const track of PET_ROW_ORDER) {
       expect(registry.byId('whale-girl')!.tracks[track].durations)
         .toEqual(DEFAULT_TRACK_PATTERNS[track].durations)
@@ -401,7 +385,6 @@ describe('loadPetRegistry', () => {
       writeFileSync(join(petsDir, 'otter', 'pet.json'), JSON.stringify({
         id: 'otter', displayName: '水獭', spritesheetPath: 'spritesheet.webp',
       }), 'utf8')
-      // A broken manifest is skipped with a warning, never thrown.
       mkdirSync(join(petsDir, 'broken'), { recursive: true })
       writeFileSync(join(petsDir, 'broken', 'pet.json'), '{ not json', 'utf8')
 
@@ -410,7 +393,6 @@ describe('loadPetRegistry', () => {
       expect(registry.defaultEntry().id).toBe('whale-girl')
       expect(registry.warnings.some(warning => warning.includes('broken'))).toBe(true)
 
-      // A composed extra with the same id overrides the earlier sources.
       const overridden = loadPetRegistry({
         packageRoot: root,
         petsDir,
@@ -426,7 +408,6 @@ describe('loadPetRegistry', () => {
   it('resolves a composed extra atlas to the real file (no doubled directory)', () => {
     const root = tempDir()
     try {
-      // The atlas sits at <root>/pets/otter/spritesheet.webp.
       mkdirSync(join(root, 'pets', 'otter'), { recursive: true })
       writeFileSync(join(root, 'pets', 'otter', 'spritesheet.webp'), 'png', 'utf8')
 
@@ -438,9 +419,6 @@ describe('loadPetRegistry', () => {
       })
       const entry = registry.byId('otter')
       expect(entry).toBeDefined()
-      // dir is the spritesheet's parent; the stored path is its basename, so
-      // joining them resolves to the real file instead of applying the
-      // directory twice.
       expect(entry!.dir).toBe(join(root, 'pets', 'otter'))
       expect(entry!.spritesheetPath).toBe('spritesheet.webp')
       const atlas = petAtlasFile(entry!)
@@ -472,7 +450,6 @@ describe('loadPetRegistry', () => {
       const petsDir = join(root, 'pets')
       mkdirSync(join(petsDir, 'loud'), { recursive: true })
       writeFileSync(join(petsDir, 'loud', 'pet.json'), '{ ' + 'x'.repeat(PET_SCAN_JSON_CAP) + ' }', 'utf8')
-      // A healthy neighbor keeps listing while the pathological one is skipped.
       mkdirSync(join(petsDir, 'plain'), { recursive: true })
       writeFileSync(join(petsDir, 'plain', 'pet.json'), JSON.stringify({
         id: 'plain', displayName: 'Plain', spritesheetPath: 'spritesheet.webp',
@@ -504,7 +481,6 @@ describe('loadPetRegistry', () => {
 
 describe('codexPetsDir', () => {
   it('honors CODEX_HOME and expands a leading tilde', () => {
-    // Expected values join through the platform separator (POSIX on CI).
     expect(codexPetsDir({ CODEX_HOME: '/opt/codex' }, '/home/user')).toBe(join('/opt/codex', 'pets'))
     expect(codexPetsDir({ CODEX_HOME: '~/codex' }, '/home/user')).toBe(join('/home/user', 'codex', 'pets'))
     expect(codexPetsDir({}, '/home/user')).toBe(join('/home/user', '.codex', 'pets'))
@@ -607,20 +583,16 @@ describe('loadPetRegistry pet-center v2 (issue #623)', () => {
       expect(entry!.live2d!.scale).toBe(1.2)
       expect(entry!.live2d!.motions).toEqual({ idle: 'Idle', thinking: 'TapBody' })
       expect(entry!.live2d!.hitAreas).toEqual(['Head'])
-      // The servable closure covers the model plus every referenced file.
       expect(entry!.servable).toEqual([
         'haru.model3.json', 'haru.moc3', 'motions/idle_00.motion3.json', 'textures/texture_00.png',
       ])
-      // Sprite fields carry harmless contract defaults (chrome sizing only).
       expect(entry!.cell).toEqual(DEFAULT_PET_CELL)
       expect(entry!.rows).toEqual([...DEFAULT_FRAME_COUNTS])
       expect(entry!.tracks.idle.frames.length).toBe(entry!.rows[0])
-      // The client-visible view keeps the live2d block, drops host paths.
       const view = petEntryView(entry!)
       expect(view.live2d!.modelPath).toBe('haru.model3.json')
       expect('servable' in view).toBe(false)
       expect('dir' in view).toBe(false)
-      // A healthy live2d entry records no diagnostics.
       expect(registry.diagnostics.filter(d => d.message.includes('haru'))).toEqual([])
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -711,7 +683,6 @@ describe('loadPetRegistry pet-center v2 (issue #623)', () => {
       writePet(dsh, 'cat', { id: 'cat', displayName: 'Home Cat' })
       const registry = loadPetRegistry({ packageRoot: join(root, 'none'), petsDir: legacy, dshPetsDir: dsh })
       expect(registry.byId('cat')?.displayName).toBe('Home Cat')
-      // '' disables the source entirely.
       const disabled = loadPetRegistry({ packageRoot: join(root, 'none'), petsDir: '', dshPetsDir: dsh })
       expect(disabled.entries.map(e => e.id)).toEqual(['cat'])
     } finally {
@@ -728,8 +699,6 @@ describe('loadPetRegistry pet-center v2 (issue #623)', () => {
         petManifestVersion: 2, id: 'haru', displayName: 'Haru', license: 'Live2D-Sample',
         renderer: 'live2d', live2d: { model: 'haru.model3.json', motions: { idle: 'Idle' } },
       }), 'utf8')
-      // A sparse file one byte past the ceiling: stat reports the size
-      // without materializing 32 MB of bytes on disk.
       const fd = openSync(join(petsDir, 'haru', 'haru.model3.json'), 'w')
       try {
         ftruncateSync(fd, PET_SCAN_LIVE2D_MODEL_CAP + 1)
@@ -791,9 +760,7 @@ describe('voice packs (pet-center M4, issue #677)', () => {
         stats: { rank: '好感 {rank}' },
         actions: ['feed'],
       })
-      // Host-only voice content never reaches the browser half.
       expect('voice' in view).toBe(false)
-      // A healthy voice pack records no diagnostics of its own.
       expect(registry.diagnostics.filter(d => d.message.includes('voice'))).toEqual([])
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -831,7 +798,6 @@ describe('voice packs (pet-center M4, issue #677)', () => {
       const registry = loadPetRegistry({ packageRoot: join(root, 'none'), petsDir, dshPetsDir: petsDir })
       expect(registry.globalVoice?.overrides.status?.done).toEqual(['全局完工'])
       expect(registry.globalVoice?.panel?.labels).toEqual({ hide: '全局藏' })
-      // The dotfile itself is never scanned as a pet directory.
       expect(registry.entries.map(e => e.id)).toEqual(['plain'])
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -855,10 +821,8 @@ describe('voice packs (pet-center M4, issue #677)', () => {
       const entry = registry.byId('plain')
       expect(entry).toBeDefined()
       const view = petEntryView(entry!, registry.globalVoice)
-      // The pet's own slot wins; untouched global slots layer underneath.
       expect(view.panel?.labels).toEqual({ feed: '宠物投喂', hide: '全局藏' })
       expect(view.panel?.stats?.treats).toBe('宠物鱼干 {n}')
-      // A pack-less pet would receive the global panel as-is.
       const bare = resolvePetManifest({ id: 'bare', displayName: 'Bare', spritesheetPath: 'spritesheet.webp' }, join(tmpdir(), 'bare'))
       expect(petEntryView(bare!, registry.globalVoice).panel?.labels).toEqual({ feed: '全局投喂', hide: '全局藏' })
     } finally {
@@ -896,18 +860,16 @@ describe('voice packs (pet-center M4, issue #677)', () => {
   })
 })
 describe('status decorations (pet-center M5, #567)', () => {
-  /** A minimal valid PNG header (signature + IHDR) with the given size. */
   function pngHeader(width: number, height: number): Buffer {
     const buf = Buffer.alloc(26)
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0)
-    buf.writeUInt32BE(13, 8)      // IHDR chunk length
-    buf.write('IHDR', 12)         // chunk type
-    buf.writeUInt32BE(width, 16)  // width
-    buf.writeUInt32BE(height, 20) // height
+    buf.writeUInt32BE(13, 8)
+    buf.write('IHDR', 12)
+    buf.writeUInt32BE(width, 16)
+    buf.writeUInt32BE(height, 20)
     return buf
   }
 
-  /** A strip whose pixel geometry matches baseManifest() (64x48 cell, 4 cols). */
   function matchingStrip(): Buffer {
     return pngHeader(64 * 4, 48)
   }
@@ -940,7 +902,6 @@ describe('status decorations (pet-center M5, #567)', () => {
       expect(entry!.entryUrl).toBe('/api/pet/decoration/whale/whale-frames.png')
       expect(entry!.servable).toEqual(['decoration.json', 'whale-frames.png'])
       expect(entry!.phases.thinking).toEqual({ from: 0, to: 3 })
-      // The pet entries list is untouched by decorations.
       expect(registry.entries).toEqual([])
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -995,7 +956,6 @@ describe('status decorations (pet-center M5, #567)', () => {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'decoration.json'), JSON.stringify(baseManifest()), 'utf8')
       const registry = loadPetRegistry({ packageRoot: root, petsDir: '', dshPetsDir: '' })
-      // The entry id comes from the descriptor (the directory name is free).
       expect(registry.decorationById?.('whale')).toBeDefined()
       expect(registry.warnings.some(w => w.includes('strip file missing'))).toBe(true)
     } finally {
@@ -1006,15 +966,11 @@ describe('status decorations (pet-center M5, #567)', () => {
   it('warns and keeps a decoration whose strip geometry mismatches the descriptor', () => {
     const root = tempDir()
     try {
-      // Declared 64x48 cell x 4 columns = 256x48; the file is only 128x48
-      // (2 frames worth) — the client would silently render half the frames.
       const dir = join(root, 'assets', 'decorations', 'short')
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'decoration.json'), JSON.stringify(baseManifest()), 'utf8')
       writeFileSync(join(dir, 'whale-frames.png'), pngHeader(128, 48))
       const registry = loadPetRegistry({ packageRoot: root, petsDir: '', dshPetsDir: '' })
-      // Warn-and-keep: the entry still lists (mirroring the missing-strip
-      // discipline) and the warning names the mismatch.
       expect(registry.decorationById?.('whale')).toBeDefined()
       expect(registry.warnings.some(w => w.includes('does not match cell'))).toBe(true)
     } finally {
@@ -1028,9 +984,6 @@ describe('status decorations (pet-center M5, #567)', () => {
       const dir = join(root, 'assets', 'decorations', 'opaque')
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'decoration.json'), JSON.stringify(baseManifest()), 'utf8')
-      // Unrecognized bytes: the header reader returns undefined, so the scan
-      // stays silent (cannot verify != mismatch). Only the missing-file check
-      // applies.
       writeFileSync(join(dir, 'whale-frames.png'), Buffer.from('not-an-image'))
       const registry = loadPetRegistry({ packageRoot: root, petsDir: '', dshPetsDir: '' })
       expect(registry.decorationById?.('whale')).toBeDefined()
@@ -1042,22 +995,13 @@ describe('status decorations (pet-center M5, #567)', () => {
 })
 
 describe('interrupted install staging leftovers (issue #1952)', () => {
-  /** Write one pet fixture directory named 'name' under 'dir'. */
   function writePet(dir: string, name: string, manifest: Record<string, unknown>): void {
     mkdirSync(join(dir, name), { recursive: true })
     writeFileSync(join(dir, name, 'pet.json'), JSON.stringify(manifest), 'utf8')
   }
 
-  // The staging name the market installer builds before it renames the
-  // directory onto its id: '<id>.install-<base36 ms>-<base36 random>'.
   const stagingName = 'jyn-loli.install-mvo23x51-thmrh2'
 
-  /**
-   * Undo exactly what writePet wrote, one known path at a time: the pet.json
-   * files this block created, then the directories they leave empty. Nothing
-   * here deletes a tree it did not name, so a stray file in the fixture makes
-   * rmdirSync fail loudly instead of disappearing with it.
-   */
   function removeFixtures(root: string, names: readonly string[]): void {
     const petsDir = join(root, 'pets')
     for (const name of names) {
@@ -1075,9 +1019,6 @@ describe('interrupted install staging leftovers (issue #1952)', () => {
     try {
       const petsDir = join(root, 'pets')
       writePet(petsDir, 'jyn-loli', { id: 'jyn-loli', displayName: 'Jyn Loli', spritesheetPath: 'spritesheet.webp' })
-      // A partial install far enough along to hold a valid manifest: before the
-      // fix it sorted after 'jyn-loli' and won the id collision, so the board
-      // rendered the half-installed pet.
       writePet(petsDir, stagingName, { id: 'jyn-loli', displayName: 'half installed', spritesheetPath: 'spritesheet.webp' })
 
       const registry = loadPetRegistry({ packageRoot: root, petsDir, dshPetsDir: '' })
@@ -1093,7 +1034,6 @@ describe('interrupted install staging leftovers (issue #1952)', () => {
       expect(leftover[0]!.message).toContain(stagingName)
       expect(registry.warnings.some(warning => warning.includes(stagingName))).toBe(true)
 
-      // Reported, never cleaned up: the scan stays read-only.
       expect(existsSync(join(petsDir, stagingName))).toBe(true)
     } finally {
       removeFixtures(root, ['jyn-loli', stagingName])
@@ -1105,8 +1045,6 @@ describe('interrupted install staging leftovers (issue #1952)', () => {
     try {
       const petsDir = join(root, 'pets')
       writePet(petsDir, 'jyn-loli', { id: 'jyn-loli', displayName: 'Jyn Loli', spritesheetPath: 'spritesheet.webp' })
-      // The shape is filtered before the manifest is looked for, so a leftover
-      // that failed on its first file is still diagnosable.
       mkdirSync(join(petsDir, stagingName), { recursive: true })
 
       const registry = loadPetRegistry({ packageRoot: root, petsDir, dshPetsDir: '' })
@@ -1130,8 +1068,6 @@ describe('interrupted install staging leftovers (issue #1952)', () => {
 
       expect(registry.entries.map(entry => entry.id)).toEqual(['jyn-loli'])
       expect(registry.byId('jyn-loli')!.displayName).toBe('Jyn Loli')
-      // The dot prefix already drops the directory silently; the staging rule
-      // must not add a second, noisier report for it.
       expect(registry.diagnostics.some(diagnostic => diagnostic.source.includes(hidden))).toBe(false)
       expect(registry.warnings.some(warning => warning.includes(hidden))).toBe(false)
     } finally {
@@ -1144,14 +1080,10 @@ describe('interrupted install staging leftovers (issue #1952)', () => {
     try {
       const petsDir = join(root, 'pets')
       writePet(petsDir, 'jyn-loli', { id: 'jyn-loli', displayName: 'Jyn Loli', spritesheetPath: 'spritesheet.webp' })
-      // One base36 segment, not the '<ms>-<random>' pair the installer writes.
       writePet(petsDir, 'jyn-loli.install-guide', { id: 'jyn-loli-guide', displayName: 'guide', spritesheetPath: 'spritesheet.webp' })
 
       const registry = loadPetRegistry({ packageRoot: root, petsDir, dshPetsDir: '' })
 
-      // The directory is scanned as an ordinary pet: listed, and carrying
-      // whatever diagnostics its own manifest earns. The staging rule itself
-      // stays silent, so the shape match is exact rather than a prefix test.
       expect(registry.entries.map(entry => entry.id)).toEqual(['jyn-loli', 'jyn-loli-guide'])
       expect(registry.warnings.some(warning => warning.includes('install staging leftover'))).toBe(false)
       expect(registry.diagnostics.some(diagnostic => diagnostic.message.includes('install staging leftover'))).toBe(false)

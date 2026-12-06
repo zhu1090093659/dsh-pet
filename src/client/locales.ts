@@ -1,12 +1,6 @@
-/**
- * dsh-pet locale dictionaries (zh/en).
- * @module @linxin666/dsh-pet/client/locales
- */
 
-/** Dictionary namespace this package registers. */
 export const NS = 'pet'
 
-/** Chinese copy. */
 export const zh = {
   'pet.feed': '喂食',
   'pet.hide': '隐藏',
@@ -33,7 +27,6 @@ export const zh = {
   'pet.live2d.vendor-missing': 'Live2D 组件缺失，请升级宠物插件。',
   'pet.live2d.load-failed': 'Live2D 模型加载失败，请检查该宠物目录的完整性。',
   'pet.openSessionHint': '点击跳转到对应会话',
-  // 玩法 HUD（miku-pet 泛化：属性条 / 打工 / 睡觉 / 商店；统一小鱼干经济）。
   'pet.gameplay.menu': '玩法',
   'pet.gameplay.work': '打工',
   'pet.gameplay.stopWork': '收工',
@@ -55,7 +48,6 @@ export const zh = {
   'pet.gameplay.currency.treats': '小鱼干',
   'pet.moreSessions': '展开其余 {n} 个会话的气泡',
   'pet.collapseSessions': '收起会话气泡',
-  // 一级设置页（settings.section 席位）。
   'settings.title': '宠物',
   'settings.description': '选一只宠物，摆在页面的角落里。',
   'settings.pet': '宠物',
@@ -89,7 +81,6 @@ export const zh = {
   'settings.invalidNumber': '填一个数字，留空用默认值。',
 } as const
 
-/** English copy. */
 export const en = {
   'pet.feed': 'Feed',
   'pet.hide': 'Hide',
@@ -116,7 +107,6 @@ export const en = {
   'pet.live2d.vendor-missing': 'The Live2D component is missing; please update the pet plugin.',
   'pet.live2d.load-failed': 'The Live2D model failed to load; check the pet directory is complete.',
   'pet.openSessionHint': 'Click to jump to this session',
-  // Gameplay HUD (miku-pet generalization: stat bars / work / sleep / shop; unified treats economy).
   'pet.gameplay.menu': 'Play',
   'pet.gameplay.work': 'Work',
   'pet.gameplay.stopWork': 'Stop work',
@@ -138,7 +128,6 @@ export const en = {
   'pet.gameplay.currency.treats': 'Treats',
   'pet.moreSessions': 'Expand {n} more session bubbles',
   'pet.collapseSessions': 'Collapse session bubbles',
-  // First-level settings section (the `settings.section` seat).
   'settings.title': 'Pet',
   'settings.description': 'Pick a pet to sit in a corner of the page.',
   'settings.pet': 'Pet',
@@ -172,31 +161,15 @@ export const en = {
   'settings.invalidNumber': 'Enter a number, or leave it empty for the default.',
 } as const
 
-/** Key union for this namespace. */
 export type PetKey = keyof typeof zh
 
-/** The settings-card slice of the pet dictionary. */
 export type SettingsCardKey = PetKey
 
-/**
- * Active dictionary, picked by the document language at call time. The pet
- * mounts as a global floating surface (not a session-scoped slot), so it has
- * no framework locale seat and resolves its copy the same tiny way the
- * task-board's DOM-injected surface does.
- */
 export function dictionary(): Record<PetKey, string> {
   const lang = typeof document !== 'undefined' ? document.documentElement.lang : 'zh'
   return lang.toLowerCase().startsWith('en') ? en : zh
 }
 
-/**
- * Translate a key with optional `{name}` template params. Mirrors the slot
- * `Translate` contract `(key, params?) => string` so it can be handed to the
- * same components that used to receive the framework-injected `t` seat. The
- * key is typed loosely (`string`) so the function is assignable to the slot's
- * `TranslateNS<'pet'>` (whose key domain also spans the shared common
- * vocabulary); a missing key degrades to the key itself rather than throwing.
- */
 export function t(key: string, params?: Record<string, unknown>): string {
   let text: string = (dictionary() as Record<string, string>)[key] ?? key
   if (params !== undefined) {
@@ -209,7 +182,6 @@ export function t(key: string, params?: Record<string, unknown>): string {
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    /** dsh-pet UI copy. */
     pet: PetKey
   }
 }

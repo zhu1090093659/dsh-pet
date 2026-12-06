@@ -1,20 +1,3 @@
-/**
- * Issue #1762: turning the pet off in the settings page left it on screen, and
- * a restart changed nothing.
- *
- * The pet keeps two visibility answers that must not be confused:
- *
- * - `visible` is the pet's OWN hide/show intent, persisted in its pet.json and
- *   written by the sprite's hide/summon control and by the aggregate shell's
- *   fallback card.
- * - `enabled` is the plugin master switch, which hides the pet whatever that
- *   own intent says.
- *
- * The effective on-screen state is the conjunction. This suite drives the real
- * resolve-then-apply loop the Host runs (petSettingsSection -> applySettings
- * Section + setEnabled, exactly as src/index.ts syncSettings does) so the
- * coupling is exercised rather than described.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,7 +7,6 @@ import { PetService } from '../src/service.ts'
 import { petSettingsSection, type PetFormConfig } from '../src/index.ts'
 import { resolvePetManifest, type PetRegistry } from '../src/registry.ts'
 
-/** One-pet registry fixture. */
 function fixtureRegistry(): PetRegistry {
   const warnings: string[] = []
   const whale = resolvePetManifest({
@@ -42,7 +24,6 @@ function fixtureRegistry(): PetRegistry {
   }
 }
 
-/** A live config reference the Host commits an edit into. */
 function liveRef<T extends boolean>(initial: T): Volatile<T> & { set(value: T): void } {
   let value = initial
   return { get: () => value as never, set: (next: T) => { value = next } }
@@ -62,13 +43,6 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true })
 })
 
-/**
- * Apply the row's config the way src/index.ts syncSettings does: resolve the
- * section against the live config and the pet's own persisted intent, then
- * apply the section and the master switch. The pet's own intent is read back
- * from the service, exactly as the production resolve does.
- * @param master - the master switch the row currently carries.
- */
 function rearm(master: boolean): void {
   enabled.set(master)
   const config = { visible: liveRef<boolean>(true), enabled } as unknown as PetFormConfig
@@ -87,8 +61,6 @@ describe('pet master switch vs. the pet own hide/show intent (issue #1762)', () 
 
     // Then the pet is off screen
     expect(service.isEnabled()).toBe(false)
-    // But the pet's own intent is untouched: storing the derived value here is
-    // what made the switch irreversible across restarts
     expect(service.display().visible).toBe(true)
   })
 
@@ -111,7 +83,6 @@ describe('pet master switch vs. the pet own hide/show intent (issue #1762)', () 
       // When the row re-applies its config with the master switch on
       rearm(true)
       // Then the deliberate hide stands: convergence must not resurrect a pet
-      // the user hid on purpose
       expect(service.display().visible).toBe(false)
     })
   })
@@ -119,7 +90,6 @@ describe('pet master switch vs. the pet own hide/show intent (issue #1762)', () 
   it('operator summoning the pet back after switching the plugin off and on shows it', async () => {
     // Given a user who hid the pet from the sprite
     await service.setVisible(false)
-    // And then switched the plugin off and on, with a restart in between
     rearm(false)
     rearm(true)
     // When they summon it from the sprite input row

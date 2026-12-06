@@ -1,25 +1,3 @@
-/**
- * Live2D renderer (pet-center M3, issue #623) — mounts a Cubism model into
- * the center-owned container through the lazy vendor stack. The mount call
- * itself is synchronous per the renderer contract: the boot (core script →
- * vendor script → pixi → model) continues asynchronously and reports fatal
- * failures through the handle's error sink, so the React bridge can render
- * localized guidance. Disposing mid-boot is race-safe.
- *
- * Interaction model: the center chrome owns the affinity economy (its click
- * handler fires the pet interaction exactly like sprite2d); this renderer's
- * 'tap' affordance only drives the model's hit-area motion feedback. The
- * contract's interact write-back stays available for future standalone
- * mounts and is intentionally not invoked here.
- *
- * Motion mapping: manifests map ActivityPhases to motion GROUP names; every
- * unmapped phase (and any mapped-but-absent group) falls back to the idle
- * group — official sample models only ship Idle/TapBody, so the fallback is
- * mandatory. Groups with multiple motions pick a random entry, and a tap
- * that hits a declared hit area plays the conventional 'TapBody' group,
- * returning to the phase's group when the tap motion finishes.
- * @module @linxin666/dsh-pet/client/renderers/live2d
- */
 
 import type { ActivityPhase } from '../../state.ts'
 import {
@@ -36,7 +14,6 @@ import {
   type Live2dVendorModel,
 } from './live2d/runtime.ts'
 
-/** Renderer config: the client-visible live2d block (fail-closed validated). */
 export interface PetLive2dConfig {
   modelUrl: string
   scale?: number
@@ -46,31 +23,17 @@ export interface PetLive2dConfig {
   hitAreas?: string[]
 }
 
-/** Fatal mount failure codes the bridge localizes. */
 export type Live2dErrorCode = 'core-missing' | 'vendor-missing' | 'load-failed'
 
-/** The live2d activation handle: contract dispose plus tap + error sink. */
 export interface Live2dRendererHandle extends PetRendererHandle {
-  /** Forward a chrome tap in container coordinates; plays the hit motion. */
   tap(x: number, y: number): void
-  /** Subscribe to fatal mount errors (at most one fires per activation). */
   onError(listener: (code: Live2dErrorCode) => void): void
 }
 
-/** The de-facto tap-motion group of Cubism sample models. */
 const TAP_GROUP = 'TapBody'
 
-/**
- * Keep one screen-appropriate atlas LOD instead of asking Pixi for the
- * engine's default full mip chain. A user model can legitimately carry an
- * 8192px texture while the pet itself is only a few hundred pixels tall;
- * `single-auto` preserves the source for larger renders and generates one
- * downsampled atlas only when the effective on-screen scale warrants it.
- */
 const TEXTURE_OPTIONS = { lod: 'single-auto' } as const
-/** Recursively release the activation without invalidating shared texture caches. */
 const DESTROY_OPTIONS = { children: true } as const
-/** Remove only this activation's canvas; `true` would release Pixi globals. */
 const RENDERER_DESTROY_OPTIONS = { removeView: true } as const
 
 interface Live2dModelSize {
@@ -78,7 +41,6 @@ interface Live2dModelSize {
   height: number
 }
 
-/** Ignore hidden/zero boxes and keep Pixi dimensions stable and integral. */
 function normalizeRendererSize(width: number, height: number): Live2dModelSize | undefined {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return undefined
   return {
@@ -87,7 +49,6 @@ function normalizeRendererSize(width: number, height: number): Live2dModelSize |
   }
 }
 
-/** Fit the model from its unscaled dimensions into the current Pixi screen. */
 function layoutModel(
   app: Live2dVendorApp,
   model: Live2dVendorModel,
@@ -108,7 +69,6 @@ function layoutModel(
 
 let vendorConfigured = false
 
-/** Configure pixi extensions + the Cubism SDK once per page. */
 function configureOnce(vendor: Live2dVendor): void {
   if (vendorConfigured) return
   vendorConfigured = true
@@ -116,12 +76,10 @@ function configureOnce(vendor: Live2dVendor): void {
   vendor.configureCubismSDK({ memorySizeMB: 32 })
 }
 
-/** Reset module state (tests). */
 export function resetLive2dRenderer(): void {
   vendorConfigured = false
 }
 
-/** Fail-closed config validation (contract: unknown manifest block in). */
 function validateLive2dConfig(config: unknown): PetLive2dConfig {
   if (typeof config !== 'object' || config === null) throw new Error('live2d config is not an object')
   const source = config as Record<string, unknown>
@@ -133,7 +91,6 @@ function validateLive2dConfig(config: unknown): PetLive2dConfig {
   return config as PetLive2dConfig
 }
 
-/** The live2d renderer implementation. */
 export const live2dRenderer: PetRenderer<PetLive2dConfig> = {
   id: 'live2d',
   apiVersion: PET_RENDERER_API_VERSION,
@@ -148,7 +105,6 @@ export const live2dRenderer: PetRenderer<PetLive2dConfig> = {
     let resizeTracking = false
     let errorListener: ((code: Live2dErrorCode) => void) | undefined
     let unsubscribe: (() => void) | undefined
-    /** The motion group the current phase maps to (resume target after taps). */
     let phaseGroup: string = config.motions.idle
     let tapPlaying = false
 
@@ -177,11 +133,9 @@ export const live2dRenderer: PetRenderer<PetLive2dConfig> = {
         resizeRenderer(pixiApp, entry.contentRect.width, entry.contentRect.height)
       })
       resizeObserver.observe(ctx.container)
-      // Catch a synchronous layout change between init() and observe().
       resizeRenderer(pixiApp, ctx.container.clientWidth, ctx.container.clientHeight)
     }
 
-    /** Release every resource currently owned by this activation exactly once. */
     const destroyResources = (): void => {
       stopResizeTracking()
       unsubscribe?.()
@@ -205,7 +159,6 @@ export const live2dRenderer: PetRenderer<PetLive2dConfig> = {
       const groups = model.internalModel.settings.motions ?? {}
       const count = Array.isArray(groups[group]) ? groups[group]!.length : 0
       if (count === 0) {
-        // A mapped-but-absent group falls back to idle (never blank motion).
         if (group !== config.motions.idle) playGroup(config.motions.idle)
         return
       }
@@ -246,8 +199,6 @@ export const live2dRenderer: PetRenderer<PetLive2dConfig> = {
           preference: 'webgl',
         })
       } catch (error) {
-        // init() can fail after allocating a partial renderer; cleanup is
-        // best-effort because Pixi may not consider that partial app ready.
         try { pixiApp.destroy(RENDERER_DESTROY_OPTIONS, DESTROY_OPTIONS) } catch {}
         throw error
       }
@@ -260,8 +211,6 @@ export const live2dRenderer: PetRenderer<PetLive2dConfig> = {
       pixiApp.canvas.style.width = '100%'
       pixiApp.canvas.style.height = '100%'
       ctx.container.appendChild(pixiApp.canvas)
-      // Keep a model that rejects during setup off Ticker.shared; from()
-      // does not expose that partial instance to callers for disposal.
       trackContainerSize(pixiApp)
       const loaded = await vendor.Live2DModel.from(config.modelUrl, {
         autoUpdate: false,
@@ -278,13 +227,10 @@ export const live2dRenderer: PetRenderer<PetLive2dConfig> = {
         width: Math.max(1, loaded.width),
         height: Math.max(1, loaded.height),
       }
-      // Auto-fit the model into the container; the manifest scale multiplies
-      // the fit and translate offsets from the center anchor.
       layoutModel(pixiApp, loaded, modelSourceSize, config)
       pixiApp.stage.addChild(loaded)
       modelAttached = true
       loaded.automator.autoUpdate = true
-      // Resume the phase group once a tap motion finishes playing.
       loaded.on('motionFinish', () => {
         if (tapPlaying) {
           tapPlaying = false

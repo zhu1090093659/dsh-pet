@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The pet settings card under the aggregate shell, which serves no Host
- * settings form for the 'pet' namespace: the pet choice and its visibility
- * switch both write through the pet API, so the pet can still be turned off
- * when the Host form is absent.
- */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
@@ -42,15 +36,8 @@ function response(value: unknown, ok = true): Response {
   return { ok, status: ok ? 200 : 500, json: async () => value } as Response
 }
 
-/**
- * A Host-served pet namespace: the settings document, its user layer, and a
- * mutate that applies the card's batch and publishes the settled view back,
- * which is what the card's read-back judgment reads.
- */
 function readyForm(value: PetSettings) {
   let section: PetSettings = { ...value }
-  // The Host document's user layer is keyed by field name, so the test seam
-  // writes through a record view of the same shape the form contract serves.
   let user: Record<string, unknown> = {}
   const listeners = new Set<() => void>()
   const publish = () => { for (const listener of listeners) listener() }
@@ -234,7 +221,6 @@ describe('pet settings card rendered without a Host settings form', () => {
     // Then the pet choice and the switch that turns the pet off are both on screen
     expect(screen.getByLabelText(t('settings.pet'))).toBeTruthy()
     expect(screen.getByLabelText(t('settings.visible'))).toBeTruthy()
-    // ...while the fields only the absent Host form owns stay hidden
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.queryByLabelText(t('settings.size'))).toBeNull()
     controller.dispose()
@@ -290,8 +276,6 @@ describe('the status bubble switch on the Host settings form', () => {
 
     face.edit('statusBubbles', 'maybe')
 
-    // The save stays blocked: a mode the host schema has no union member for
-    // must never reach the settings document.
     expect(face.hooks.petSettingsCard.getSnapshot()).toMatchObject({
       invalid: true,
       statusBubbles: { text: 'maybe', invalid: true },
@@ -301,8 +285,6 @@ describe('the status bubble switch on the Host settings form', () => {
 
 describe('the coarse sliders on the display fields', () => {
   it('cover the bounds the host schema accepts for size and bubble scale', () => {
-    // The card spells the spans as literals because the browser half never
-    // imports the host module; this keeps the two from drifting apart.
     expect(SIZE_RANGE).toMatchObject({ min: DISPLAY_SIZE_MIN, max: DISPLAY_SIZE_MAX })
     expect(BUBBLE_SCALE_RANGE).toMatchObject({ min: BUBBLE_SCALE_MIN, max: BUBBLE_SCALE_MAX })
     expect(INSET_RANGE.max).toBeLessThanOrEqual(DISPLAY_INSET_MAX)
@@ -318,7 +300,6 @@ describe('the pet registry while the plugin is off', () => {
     const fetch = vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input)
       if (path === '/api/pet/pets') {
-        // The host registers '/api/pet/*' only while the plugin is enabled.
         if (!apiServing) return response({ error: 'not registered' }, false)
         return response([{ id: 'whale-girl', displayName: '鲸鱼娘' }])
       }

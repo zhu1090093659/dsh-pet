@@ -1,8 +1,3 @@
-/**
- * Tests for scripts/dsh-pet — the pet-center validate/install CLI
- * (issue #623, milestone M2 P6). Fixture-driven; install targets a temporary
- * DSH_HOME so the real user home is never touched.
- */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -106,7 +101,6 @@ test('validate warns (not fails) on motion groups the model lacks', () => {
 
 test('validate rejects a structurally invalid manifest', () => {
   const dir = makeSpritePet(join(tmp(), 'bad'), { petManifestVersion: 2, renderer: 'sprite2d' })
-  // missing license + sprite2d block -> fail-closed
   const result = run(['validate', dir])
   assert.equal(result.code, 1)
   assert.match(result.stdout, /license/)

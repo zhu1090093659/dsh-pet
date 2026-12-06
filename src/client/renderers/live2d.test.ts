@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Live2D renderer unit tests (pet-center M3, issue #623) — the vendor stack
- * is faked structurally (no pixi, no WebGL in jsdom); the runtime loader is
- * module-mocked so script injection never happens.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const runtime = vi.hoisted(() => ({
@@ -225,14 +220,12 @@ describe('live2dRenderer', () => {
     expect(app.added).toBe(model)
     expect(model.calls).toContainEqual(['from', expect.objectContaining({ autoUpdate: false, autoHitTest: false, autoFocus: false })])
     expect(model.automator.autoUpdate).toBe(true)
-    // idle plays on boot: group 'Idle', random index floor(0.99 * 2) = 1.
     expect(model.calls).toContainEqual(['motion', 'Idle', 1])
-    // auto-fit: min(160/1000, 174/1200) * 0.92 = 0.1334
     const scaleCall = model.calls.find(call => call[0] === 'scale')
     expect(scaleCall?.[1]).toBeCloseTo(0.145 * 0.92, 4)
     stream.push('thinking')
     expect(model.calls).toContainEqual(['motion', 'TapBody', 0])
-    stream.push('tool') // unmapped phase falls back to idle
+    stream.push('tool')
     expect(model.calls.filter(call => call[0] === 'motion').at(-1)).toEqual(['motion', 'Idle', 1])
     handle.dispose()
     expect(app.destroyed).toBe(1)
@@ -240,7 +233,7 @@ describe('live2dRenderer', () => {
     expect(model.destroyed).toBe(1)
     expect(model.destroyCalls).toContainEqual({ children: true })
     expect(model.automator.autoUpdate).toBe(false)
-    handle.dispose() // idempotent
+    handle.dispose()
     expect(app.destroyed).toBe(1)
     expect(app.destroyCalls[0]?.[0]).toEqual({ removeView: true })
     expect(model.destroyed).toBe(1)
@@ -454,7 +447,6 @@ describe('live2dRenderer', () => {
     handle.dispose()
     await flush()
     expect(container.querySelector('canvas')).toBeNull()
-    // The app created mid-boot is destroyed exactly once (no leak), never twice.
     expect(app.destroyed).toBe(1)
   })
 

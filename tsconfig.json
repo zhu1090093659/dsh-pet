@@ -1,7 +1,4 @@
 {
-  // Host/client combined program. SDK types resolve from the @deepseek-ai/*
-  // npm packages declared in devDependencies (official NPM SDK), never
-  // from a source checkout.
   "compilerOptions": {
     "target": "ES2024",
     "module": "ESNext",

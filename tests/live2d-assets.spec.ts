@@ -1,10 +1,3 @@
-/**
- * Live2D asset closure serving and the plugin runtime route (pet-center M3,
- * issue #623). The asset route serves exactly the scan-time closure
- * (model3.json + referenced files); the runtime route serves the
- * user-supplied Cubism Core and the plugin-shipped vendor bundle by exact
- * name. Same real-server harness as asset-security.spec.ts.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -53,7 +46,6 @@ beforeAll(async () => {
   vendorDir = mkdtempSync(join(tmpdir(), 'dsh-pet-vendor-'))
   outside = mkdtempSync(join(tmpdir(), 'dsh-pet-outside-'))
 
-  // A live2d pet whose model3.json declares a moc, a texture and one motion.
   const pet = join(dir, 'assets', 'hiyori')
   mkdirSync(join(pet, 'motions'), { recursive: true })
   mkdirSync(join(pet, 'textures'), { recursive: true })
@@ -72,11 +64,8 @@ beforeAll(async () => {
   writeFileSync(join(pet, 'hiyori.moc3'), MOC_BYTES)
   writeFileSync(join(pet, 'textures', 'tex.png'), PNG_BYTES)
   writeFileSync(join(pet, 'motions', 'idle_00.motion3.json'), '{}', 'utf8')
-  // A file inside the pet directory that the model never references.
   writeFileSync(join(pet, 'notes.txt'), 'author notes', 'utf8')
 
-  // Runtime roots: the vendor dir holds the plugin bundle; the runtime dir
-  // starts WITHOUT the user-supplied core (the not-installed state).
   writeFileSync(join(vendorDir, 'live2d-vendor.js'), 'window.__dshPetLive2d={};', 'utf8')
   writeFileSync(join(outside, 'escaped-core.js'), '/* escaped */', 'utf8')
 
@@ -109,10 +98,6 @@ describe('live2d closure serving', () => {
   })
   it('keeps non-closure files and traversal at 404', async () => {
     expect((await fetch(url('/pet/hiyori/notes.txt'))).status).toBe(404)
-    // The WHATWG URL parser resolves dot segments BEFORE the allow-list sees
-    // the path: a '..' request collapses onto its normalized target, which
-    // the exact-match closure still gates. Collapsing onto a closure file
-    // serves it (that IS the file); collapsing anywhere else stays 404.
     expect((await fetch(url('/pet/hiyori/%2e%2e/hiyori/notes.txt'))).status).toBe(404)
     expect((await fetch(url('/pet/hiyori/%2e%2e/%2e%2e/pet.json'))).status).toBe(404)
     expect((await fetch(url('/pet/hiyori/%2e%2e/hiyori/hiyori.moc3'))).status).toBe(200)

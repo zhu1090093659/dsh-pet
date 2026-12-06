@@ -14,7 +14,6 @@ import {
 } from './manifest-v2.ts'
 import { petPackageRoot } from './registry.ts'
 
-/** Minimal valid v2 sprite2d manifest. */
 function v2Sprite(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     petManifestVersion: 2,
@@ -27,7 +26,6 @@ function v2Sprite(overrides: Record<string, unknown> = {}): Record<string, unkno
   }
 }
 
-/** Minimal valid v2 live2d manifest. */
 function v2Live2d(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     petManifestVersion: 2,
@@ -223,7 +221,6 @@ describe('constants', () => {
   })
 })
 
-/** Minimal valid v2 frames2d manifest (miku-style directory tracks). */
 function v2Frames2d(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     petManifestVersion: 2,

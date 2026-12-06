@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * frames2d renderer unit tests — playback chain, phase mapping, gameplay
- * override, fallback settling, and the stall watchdog, all on fake timers.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { frames2dRenderer, type Frames2dRendererHandle, type Frames2dTrackConfig, type PetFrames2dConfig } from './frames2d.ts'
 import { createPhaseStream, type PhaseStream } from '../phase-stream.ts'
@@ -69,7 +65,6 @@ describe('frames2dRenderer', () => {
     stream.push('thinking' as ActivityPhase)
     expect(handle.currentTrack()).toBe('work')
     expect(img().getAttribute('src')).toBe('/pet/miku/work/1.webp')
-    // Unmapped phases fall back to the idle track.
     stream.push('waiting' as ActivityPhase)
     expect(handle.currentTrack()).toBe('idle')
     handle.dispose()
@@ -90,12 +85,8 @@ describe('frames2dRenderer', () => {
     const handle = frames2dRenderer.mount(ctx, frames2dRenderer.validateConfig(CONFIG)) as Frames2dRendererHandle
     handle.setState('standup')
     expect(handle.currentTrack()).toBe('standup')
-    // Phase changes are ignored while the override holds.
     stream.push('thinking' as ActivityPhase)
     expect(handle.currentTrack()).toBe('standup')
-    // The finished override settles into its fallback, which matches the
-    // current phase map (thinking -> work? no: standup fell back to idle,
-    // but the phase says work, so the release lands on the phase track).
     vi.advanceTimersByTime(150)
     expect(handle.currentTrack()).toBe('idle')
     handle.setState('work')
@@ -126,19 +117,15 @@ describe('frames2dRenderer', () => {
     const { ctx, img } = setup()
     const handle = frames2dRenderer.mount(ctx, frames2dRenderer.validateConfig(skinConfig)) as Frames2dRendererHandle
     expect(handle.currentTrack()).toBe('idle')
-    // Selecting the skin swaps the base idle immediately (no override held).
     handle.setIdleTrack('skin')
     expect(handle.currentTrack()).toBe('skin')
     expect(img().getAttribute('src')).toBe('/pet/miku/skin/1.webp')
-    // A gameplay override still plays, then settles into the skin idle.
     handle.setState('happy')
     expect(handle.currentTrack()).toBe('happy')
     vi.advanceTimersByTime(150)
     expect(handle.currentTrack()).toBe('skin')
-    // Restoring undefined returns to the manifest idle target.
     handle.setIdleTrack(undefined)
     expect(handle.currentTrack()).toBe('idle')
-    // Unknown skin tracks are ignored.
     handle.setIdleTrack('ghost')
     expect(handle.currentTrack()).toBe('idle')
     handle.dispose()
@@ -160,11 +147,9 @@ describe('frames2dRenderer', () => {
     const { ctx, img } = setup()
     const handle = frames2dRenderer.mount(ctx, frames2dRenderer.validateConfig(CONFIG)) as Frames2dRendererHandle
     expect(img().getAttribute('src')).toBe('/pet/miku/idle/1.webp')
-    // Simulate a throttled-away chain: burn the pending frame timer without
-    // the renderer noticing by jumping far past it, then let the watchdog fire.
-    vi.advanceTimersByTime(100) // frame 2
+    vi.advanceTimersByTime(100)
     expect(img().getAttribute('src')).toBe('/pet/miku/idle/2.webp')
-    vi.advanceTimersByTime(100) // wraps to frame 1
+    vi.advanceTimersByTime(100)
     expect(img().getAttribute('src')).toBe('/pet/miku/idle/1.webp')
     handle.dispose()
   })
@@ -180,8 +165,6 @@ describe('frames2dRenderer', () => {
 })
 
 describe('frames2dRenderer canvas bitmap path', () => {
-  // The canvas branch needs createImageBitmap + fetch + a real 2D context;
-  // jsdom has none of them, so each test installs fakes and restores after.
   const flush = async (rounds = 12): Promise<void> => {
     for (let i = 0; i < rounds; i += 1) await Promise.resolve()
   }
@@ -234,8 +217,6 @@ describe('frames2dRenderer canvas bitmap path', () => {
     expect(container.querySelector('canvas')).not.toBeNull()
     expect(container.querySelector('img')).toBeNull()
     await flush()
-    // Only the playing track's look-ahead window decodes up front; unplayed
-    // tracks stay on demand. The idle track's first frame painted at mount.
     expect(bitmaps.length).toBe(2)
     const paintsAtMount = draws
     expect(paintsAtMount).toBeGreaterThanOrEqual(1)
@@ -271,7 +252,6 @@ describe('frames2dRenderer canvas bitmap path', () => {
     await flush()
     vi.advanceTimersByTime(100)
     await flush()
-    // Steady-state playback is DOM-mutation-free: no element added or removed.
     expect(container.querySelectorAll('*').length).toBe(nodesBefore)
     expect(draws).toBeGreaterThanOrEqual(3)
     handle.dispose()
@@ -304,8 +284,6 @@ describe('frames2dRenderer canvas bitmap path', () => {
       await flush()
     }
     expect(peak).toBeLessThanOrEqual(8)
-    // Frame 0 plus the 12-frame look-ahead window; the remaining frames of the
-    // 24-frame track are never decoded up front.
     expect(bitmaps.length).toBe(13)
     handle.dispose()
   })
@@ -332,7 +310,6 @@ describe('frames2dRenderer canvas bitmap path', () => {
     const handle = frames2dRenderer.mount(ctx, frames2dRenderer.validateConfig(skinConfig)) as Frames2dRendererHandle
     await flush()
     expect(fetched).toEqual(['/pet/miku/idle/1.webp'])
-    // Selecting a skin pulls only that skin's track.
     handle.setIdleTrack('skin-a-idle')
     await flush()
     expect(fetched).toContain('/pet/miku/skin-a/1.webp')
@@ -362,12 +339,8 @@ describe('frames2dRenderer canvas bitmap path', () => {
     const handle = frames2dRenderer.mount(ctx, frames2dRenderer.validateConfig(wideConfig)) as Frames2dRendererHandle
     await flush()
     expect(fetched.length).toBe(8)
-    // The happy frame sits behind the idle backlog; playing it must pull its
-    // fetch ahead of the not-yet-started warm frames.
     handle.setState('happy')
     await flush()
-    // Free one pool slot: the released idle decode completes and the freed
-    // slot must start the jumped happy frame, not the next warm idle frame.
     held.get(fetched[0])?.()
     await flush()
     expect(fetched[8]).toBe('/pet/miku/happy/1.webp')
@@ -393,25 +366,18 @@ describe('frames2dRenderer canvas bitmap path', () => {
     vi.stubGlobal('Image', FailingImage)
     const { ctx } = canvasSetup()
     const handle = frames2dRenderer.mount(ctx, frames2dRenderer.validateConfig(CONFIG)) as Frames2dRendererHandle
-    // Prefetch fetches fail through the pool, resolve undefined and are
-    // dropped from the memo; nothing throws.
     await flush()
     const memoFetches = (fetch as ReturnType<typeof vi.fn>).mock.calls.length
     expect(memoFetches).toBeGreaterThan(0)
     handle.dispose()
   })
 
-  /** Decoded frames still resident: created minus closed. */
   const retained = (): number => bitmaps.filter(bmp => bmp.close.mock.calls.length === 0).length
 
   const fetchCount = (): number => (fetch as ReturnType<typeof vi.fn>).mock.calls.length
   const fetchedUrls = (): string[] =>
     (fetch as ReturnType<typeof vi.fn>).mock.calls.map(call => String(call[0]))
 
-  /**
-   * Install a decode stub whose frames claim `side * side * 4` bytes each, so a
-   * retention budget measured in bytes is reachable without allocating it.
-   */
   const stubFramesOf = (side: number): void => {
     vi.stubGlobal('createImageBitmap', vi.fn(async () => {
       const bmp = { width: side, height: side, close: vi.fn() }
@@ -424,9 +390,7 @@ describe('frames2dRenderer canvas bitmap path', () => {
     const { ctx } = canvasSetup()
     const handle = frames2dRenderer.mount(ctx, frames2dRenderer.validateConfig(CONFIG)) as Frames2dRendererHandle
     await flush()
-    // Mount decodes the idle frame plus its one-frame look-ahead window.
     expect(fetchCount()).toBe(2)
-    // Two whole cycles of the two-frame track: every frame is already resident.
     vi.advanceTimersByTime(400)
     await flush()
     expect(fetchCount()).toBe(2)
@@ -435,8 +399,6 @@ describe('frames2dRenderer canvas bitmap path', () => {
   })
 
   it('releases frames outside the playing window and re-decodes them on demand', async () => {
-    // 4096x4096 puts a decoded frame at 64 MB, so the 128 MiB budget holds two
-    // of them and a 20-frame track has to evict as the window advances.
     stubFramesOf(4096)
     const longTrack: PetFrames2dConfig = {
       tracks: {
@@ -453,15 +415,11 @@ describe('frames2dRenderer canvas bitmap path', () => {
     await flush(80)
     vi.advanceTimersByTime(1500)
     await flush(80)
-    // The run decoded the whole track, but only the playing look-ahead window
-    // of it stays resident; the rest was really closed, not just unmapped.
     expect(bitmaps.length).toBeGreaterThanOrEqual(20)
     const closedWhilePlaying = bitmaps.filter(bmp => bmp.close.mock.calls.length > 0).length
     expect(closedWhilePlaying).toBeGreaterThanOrEqual(10)
     expect(retained()).toBeLessThanOrEqual(13)
     expect(retained()).toBeLessThan(bitmaps.length)
-    // Looping back onto a released frame re-decodes it instead of drawing a
-    // closed bitmap.
     vi.advanceTimersByTime(600)
     await flush(80)
     expect(fetchedUrls().filter(url => url === '/pet/miku/idle/0.webp').length).toBeGreaterThanOrEqual(2)
@@ -492,8 +450,6 @@ describe('frames2dRenderer canvas bitmap path', () => {
       await flush(60)
       residentAfterEachTrack.push(retained())
     }
-    // Six tracks were decoded in full, and the resident set stays at the playing
-    // track plus its window: it does not grow with the number of tracks played.
     expect(bitmaps.length).toBeGreaterThanOrEqual(30)
     expect(Math.max(...residentAfterEachTrack)).toBeLessThanOrEqual(13)
     expect(retained()).toBeLessThan(bitmaps.length)

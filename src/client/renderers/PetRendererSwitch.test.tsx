@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * PetRendererSwitch — the client dispatch seam (pet-center M2 P5, issue #623).
- * sprite2d hands through to the sprite; an unservable renderer gets a clear
- * diagnostic card instead of a blank pet.
- */
 import { describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach } from 'vitest'

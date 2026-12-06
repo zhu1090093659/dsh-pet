@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { imageDimensions } from './image-dimensions.ts'
 
-/** Minimal PNG header (signature + IHDR) for the given size. */
 function pngHeader(width: number, height: number): Buffer {
   const buf = Buffer.alloc(26)
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0)
@@ -12,20 +11,18 @@ function pngHeader(width: number, height: number): Buffer {
   return buf
 }
 
-/** Minimal extended WebP header (RIFF + VP8X) for the given size. */
 function webpExtendedHeader(width: number, height: number): Buffer {
   const buf = Buffer.alloc(30)
   buf.write('RIFF', 0)
   buf.writeUInt32LE(30 - 8, 4)
   buf.write('WEBP', 8)
   buf.write('VP8X', 12)
-  buf[20] = 0 // flags: none
+  buf[20] = 0
   buf.writeUIntLE(width - 1, 24, 3)
   buf.writeUIntLE(height - 1, 27, 3)
   return buf
 }
 
-/** Minimal lossless WebP header (RIFF + VP8L). */
 function webpLosslessHeader(width: number, height: number): Buffer {
   const buf = Buffer.alloc(25)
   buf.write('RIFF', 0)
@@ -38,7 +35,6 @@ function webpLosslessHeader(width: number, height: number): Buffer {
   return buf
 }
 
-/** Minimal lossy WebP header (RIFF + VP8 ) — low 14 bits carry the size. */
 function webpLossyHeader(width: number, height: number): Buffer {
   const buf = Buffer.alloc(30)
   buf.write('RIFF', 0)
@@ -72,7 +68,6 @@ describe('imageDimensions (decoration strip geometry)', () => {
     expect(imageDimensions(Buffer.from('not-an-image'))).toBeUndefined()
     expect(imageDimensions(Buffer.alloc(0))).toBeUndefined()
     expect(imageDimensions(Buffer.from([0x89, 0x50]))).toBeUndefined()
-    // PNG magic but truncated before IHDR width/height.
     expect(imageDimensions(pngHeader(10, 10).subarray(0, 10))).toBeUndefined()
   })
 

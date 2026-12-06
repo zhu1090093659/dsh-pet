@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { collectModel3References, model3HitAreas, model3MotionGroups } from './model3.ts'
 
-/** Fixture mirroring the real Haru sample's FileReferences shape. */
 const HARU_LIKE = {
   Version: 3,
   FileReferences: {

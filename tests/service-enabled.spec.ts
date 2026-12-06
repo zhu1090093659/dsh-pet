@@ -15,7 +15,6 @@ import { normalizeVoicePack } from '../src/voice-pack.ts'
 import { parseDecorationManifest } from '../src/decoration.ts'
 import { PET_DECORATION_API_VERSION } from '../src/contracts/status-decoration.ts'
 
-/** Two-pet registry fixture (whale-girl + otter) for selection/name tests. */
 function fixtureRegistry(): PetRegistry {
   const warnings: string[] = []
   const whale = resolvePetManifest({
@@ -39,9 +38,6 @@ function fixtureRegistry(): PetRegistry {
   }
 }
 
-// The former working-activity plugin extended the mergeable event map. Keep
-// that external declaration test-only so dsh-pet itself does not claim the
-// compatibility event as part of the current durable session vocabulary.
 declare module '@deepseek-ai/dsh-session' {
   interface SessionEventMap {
     'activity/status': {
@@ -62,7 +58,6 @@ function makeSession(id: string): Session {
   return { id } as unknown as Session
 }
 
-/** A session the host classifies as a subagent child (see SessionHeader). */
 function makeSubagentSession(id: string, parentId: string): Session {
   return {
     id,
@@ -97,7 +92,6 @@ function attemptId(value: string): LlmAttemptId {
   return value as LlmAttemptId
 }
 
-/** The `agent/assistant-stream` payload routing frames to one session. */
 interface AssistantStreamPayload {
   agent: Agent
   frame: AssistantStreamFrame
@@ -213,7 +207,6 @@ function activity(
   }
 }
 
-/** A fresh temp persistence dir per test, so tests never touch the real pet.json. */
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), 'dsh-pet-spec-'))
 }
@@ -317,8 +310,6 @@ describe('PetService (rc.6 session events)', () => {
     const session = makeSession('s1')
     try {
       const service = new PetService(ctx, { persistDir: dir })
-      // The SITUATION wakes the whisper, not the words: a reasoning chunk
-      // speaks the thinking category while the status bubble reports as usual.
       ctx.emit('agent/assistant-stream', assistantChunk(session, 1, 1, {
         type: 'reasoning-delta', index: 0, text: '这里有个错误要修',
       }, 1))
@@ -326,14 +317,11 @@ describe('PetService (rc.6 session events)', () => {
       expect(view.bubble).toBe('正在思考')
       expect(view.sessions?.[0]?.whisper).toBe(WHISPER_CATEGORY_POOLS.thinking[0])
 
-      // The cooldown keeps the next chunk quiet right after; the same
-      // whisper keeps riding the session's bubble.
       ctx.emit('agent/assistant-stream', assistantChunk(session, 1, 1, {
         type: 'reasoning-delta', index: 0, text: '又一个错误',
       }, 2))
       expect((await service.state()).sessions?.[0]?.whisper).toBe(WHISPER_CATEGORY_POOLS.thinking[0])
 
-      // Past the TTL the whisper leaves the session's bubble.
       const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 8100)
       try {
         expect((await service.state()).sessions?.[0]?.whisper).toBeUndefined()
@@ -357,7 +345,6 @@ describe('PetService (rc.6 session events)', () => {
       const view = await service.state()
       expect(view.bubble).toBe('整理回复中')
       expect(view.sessions?.[0]?.whisper).toBe(WHISPER_CATEGORY_POOLS.writing[0])
-      // An empty chunk stays quiet and does not disturb the bubble.
       ctx.emit('agent/assistant-stream', assistantChunk(session, 1, 1, {
         type: 'text-delta', index: 0, text: '',
       }, 2))
@@ -382,9 +369,6 @@ describe('PetService (rc.6 session events)', () => {
         bubble: '还有 1 个工具运行中',
       })
 
-      // Session format V4 reports the outcome on the tool message root, and
-      // this result carries no `error` detail: the root flag alone must fail
-      // the step instead of rendering the result as a success.
       ctx.emit('session/event', session, toolResult(1, 1, 'call-2', 4, true))
       expect(await service.state()).toMatchObject({
         animation: 'failed',
@@ -397,8 +381,6 @@ describe('PetService (rc.6 session events)', () => {
         name: 'ToolError',
         code: 'WRITE_FAILED',
       }))
-      // The failure voice rotates round-robin: the second tool failure in
-      // one session speaks the pool's next line instead of repeating.
       expect(await service.state()).toMatchObject({
         animation: 'failed',
         bubble: '工具闹脾气了，哄哄它',
@@ -481,15 +463,12 @@ describe('PetService (rc.6 session events)', () => {
         },
       ])
 
-      // A new event on A moves A to the top of the stack.
       ctx.emit('agent/assistant-stream', assistantChunk(sessionA, 1, 1, {
         type: 'text-delta', index: 0, text: 'A',
       }, 2))
       view = await service.state()
       expect(view.sessions?.map(session => session.sessionId)).toEqual(['s-a', 's-b'])
 
-      // Disposing B removes only B's bubble; A's earlier thinking whisper
-      // keeps riding its bubble until the TTL.
       ctx.emit('session/disposed', sessionB)
       view = await service.state()
       expect(view.sessions).toEqual([
@@ -523,12 +502,9 @@ describe('PetService (rc.6 session events)', () => {
         type: 'reasoning-delta', index: 0, text: 'B',
       }, 2))
 
-      // B was the most recent event, so it leads without a current report.
       expect((await service.state()).sessions?.map(session => session.sessionId)).toEqual(['s-b', 's-a'])
-      // The current session leads, no matter which event was most recent.
       expect((await service.state('s-a')).sessions?.map(session => session.sessionId)).toEqual(['s-a', 's-b'])
       expect((await service.state('s-b')).sessions?.map(session => session.sessionId)).toEqual(['s-b', 's-a'])
-      // An unknown or absent session falls back to the recent-first order.
       expect((await service.state('s-missing')).sessions?.map(session => session.sessionId)).toEqual(['s-b', 's-a'])
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -551,7 +527,6 @@ describe('PetService (rc.6 session events)', () => {
       const view = await service.state('s-a')
       expect(view.sessions?.[0]).toMatchObject({ sessionId: 's-a', whisper: WHISPER_CATEGORY_POOLS.reading[0] })
       expect(view.sessions?.[1]).toMatchObject({ sessionId: 's-b', whisper: WHISPER_CATEGORY_POOLS.thinking[0] })
-      // No global whisper rides the view anymore.
       expect((view as { whisper?: string }).whisper).toBeUndefined()
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -567,7 +542,6 @@ describe('PetService (rc.6 session events)', () => {
     try {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, toolCall(1, 1, 'call-t', 'run_code', 1, '{"command":"npm test"}'))
-      // 10 s later: category (9 s) and outcome (5 s) cooldowns have elapsed.
       vi.setSystemTime(10_000)
       ctx.emit('session/event', session, toolResult(1, 1, 'call-t', 2))
       const view = await service.state()
@@ -588,8 +562,6 @@ describe('PetService (rc.6 session events)', () => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, toolCall(1, 1, 'call-f', 'bash', 1, '{"command":"node server.js"}'))
       vi.setSystemTime(10_000)
-      // No `error` detail accompanies this result: the failure identity lives
-      // on the tool message root alone.
       ctx.emit('session/event', session, toolResult(1, 1, 'call-f', 2, true))
       const view = await service.state()
       expect(view.sessions?.[0]?.whisper).toBe(WHISPER_RESULT_POOLS.fail[0])
@@ -610,7 +582,6 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
       const view = await service.state()
       expect(view.sessions?.[0]?.whisper).toBe(WHISPER_RESULT_POOLS.done[0])
-      // 10 s later an errored turn wakes the fail mood instead.
       vi.setSystemTime(10_000)
       ctx.emit('session/event', session, turnEnd(2, { kind: 'error', error: { message: 'boom', code: 'UNKNOWN' } }, 2))
       const failed = await service.state()
@@ -634,8 +605,6 @@ describe('PetService (rc.6 session events)', () => {
         type: 'reasoning-delta', index: 0, text: 'A',
       }, 1))
       ctx.emit('session/event', sessionB, toolCall(1, 1, 'call-b', 'search', 1))
-      // The subagent's activity is the most recent meaningful event: the
-      // sprite follows it, but it must not occupy its own bubble.
       ctx.emit('session/event', child, toolCall(1, 1, 'call-c', 'run_code', 1))
 
       const view = await service.state()
@@ -665,8 +634,6 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/event', child, toolCall(1, 1, 'call-c', 'run_code', 1))
 
       const view = await service.state()
-      // No top-level session: the stack is empty and the subagent's work is
-      // reported through the legacy single bubble instead.
       expect(view.sessions ?? []).toEqual([])
       expect(view).toMatchObject({ animation: 'running-right', bubble: '正在使用 run_code' })
     } finally {
@@ -687,8 +654,6 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/event', sessionB, toolCall(1, 1, 'call-b', 'search', 1))
       expect(await service.state()).toMatchObject({ animation: 'running-right' })
 
-      // The display session (B) is disposed: the sprite replays A's last
-      // input instead of resetting while A is still working.
       ctx.emit('session/disposed', sessionB)
       const view = await service.state()
       expect(view).toMatchObject({ animation: 'running', bubble: '正在思考', sessionActive: true })
@@ -727,16 +692,12 @@ describe('PetService (rc.6 session events)', () => {
     const dir = tempDir()
     try {
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
-      // The otter's custom pet line replaces only its own slot.
       await service.setPetId('otter')
       const otterPet = await service.interact('pet')
       expect(otterPet.reaction).toBe('水獭专属摸头台词')
-      // Slots the otter does not declare keep the built-in pools.
       const otterFeed = await service.interact('feed')
       expect(otterFeed.reaction).toBe('没有小鱼干了，多陪我工作一会儿吧～')
 
-      // whale-girl declares no remarks: fully built-in. The pet cooldown
-      // still gates across pets (the affinity ledger is shared).
       await service.setPetId('whale-girl')
       const whalePet = await service.interact('pet')
       expect(whalePet.reaction).toBe('摸过头啦，让鲸鱼娘歇口气～')
@@ -757,9 +718,6 @@ describe('PetService (rc.6 session events)', () => {
       expect((await service.state()).affinity.turns).toBe(1)
 
       ctx.emit('session/disposed', sessionA)
-      // The disposed listener evicts the per-session bookkeeping, so a fresh
-      // session carrying the same id is treated as a new lifecycle and a
-      // replayed turn is awarded again instead of being deduplicated.
       ctx.emit('session/event', sessionB, turnEnd(1, { kind: 'completed' }, 2))
       expect((await service.state()).affinity.turns).toBe(2)
     } finally {
@@ -778,7 +736,6 @@ describe('PetService (rc.6 session events)', () => {
         kind: 'aborted', reason: { kind: 'user' },
       }, 2))
       const view = await service.state()
-      // A stopped session settles to idle without any bubble or stack entry.
       expect(view).toMatchObject({ animation: 'idle' })
       expect(view.bubble).toBeUndefined()
       expect(view.sessions ?? []).toEqual([])
@@ -802,15 +759,12 @@ describe('PetService (rc.6 session events)', () => {
         kind: 'aborted', reason: { kind: 'user' },
       }, 2))
       const view = await service.state()
-      // The stopped session leaves no bubble; B keeps reporting its tool work.
       expect(view.sessions).toEqual([
         {
           sessionId: 's-b', animation: 'running-right', phase: 'tool', bubble: '正在使用 shell',
           whisper: WHISPER_CATEGORY_POOLS.running[0],
         },
       ])
-      // The stopped session was the latest event, so the sprite settles to
-      // idle while B's bubble stays in the stack.
       expect(view).toMatchObject({ animation: 'idle' })
       expect(view.bubble).toBeUndefined()
       expect(view.affinity.turns).toBe(0)
@@ -904,7 +858,6 @@ describe('PetService (rc.6 session events)', () => {
       for (let turn = 1; turn <= 30; turn++) {
         ctx.emit('session/event', session, turnEnd(turn, { kind: 'completed' }, turn))
       }
-      // A duplicate delivery of turn 30 must not double count.
       ctx.emit('session/event', session, turnEnd(30, { kind: 'completed' }, 31))
       const view = await service.state()
       expect(view.affinity.turns).toBe(30)
@@ -966,9 +919,8 @@ describe('PetService (rc.6 session events)', () => {
       const first = await service.interact('feed')
       expect(first.delta).toBe(5)
       expect(first.affinity.feeds).toBe(1)
-      expect(first.affinity.points).toBe(35) // 30 turns (1 point each) + 5 feed points
+      expect(first.affinity.points).toBe(35)
       expect((await service.state()).treats.stocked).toBe(0)
-      // Inside the feed cooldown the feed is refused and burns nothing.
       const second = await service.interact('feed')
       expect(second.delta).toBe(0)
       expect(second.reaction).toContain('吃饱啦')
@@ -998,11 +950,8 @@ describe('PetService (rc.6 session events)', () => {
       const service = new PetService(ctx, { persistDir: dir })
       expect(existsSync(join(dir, 'pet.json'))).toBe(false)
       await service.state()
-      // Reads must not settle the economy nor write pet.json: settlement
-      // moved to explicit economic events (turn rewards and feeds).
       expect(existsSync(join(dir, 'pet.json'))).toBe(false)
       expect(loadPetPersist(dir).treats.lastTreatGrantAt).toBe(0)
-      // A repeated read is still a no-op.
       await service.state()
       expect(existsSync(join(dir, 'pet.json'))).toBe(false)
     } finally {
@@ -1018,8 +967,6 @@ describe('PetService (rc.6 session events)', () => {
       const service = new PetService(ctx, { persistDir: dir })
       expect(existsSync(join(dir, 'pet.json'))).toBe(false)
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
-      // The completed-turn reward is an explicit economic event: it settles
-      // (starting the idle clock) and persists to disk.
       expect(existsSync(join(dir, 'pet.json'))).toBe(true)
       expect(loadPetPersist(dir).treats.lastTreatGrantAt).toBeGreaterThan(0)
     } finally {
@@ -1054,7 +1001,6 @@ describe('PetService (rc.6 session events)', () => {
 
       expect((await service.setPetId('otter')).ok).toBe(true)
       expect((await service.state()).pet.id).toBe('otter')
-      // The new pet falls back to its manifest displayName until renamed.
       expect((await service.state()).name).toBe('水獭')
 
       expect((await service.setName('阿獭')).ok).toBe(true)
@@ -1203,8 +1149,6 @@ describe('voice packs in PetService (pet-center M4, issue #677)', () => {
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
       expect(await service.state()).toMatchObject({ bubble: '自定义完工' })
       await service.setPetId('otter')
-      // A new session's runtime resolves the provider against the now-
-      // selected otter (no pack) and draws the built-in pool.
       const other = makeSession('s2')
       ctx.emit('session/event', other, turnEnd(2, { kind: 'completed' }, 2))
       expect(await service.state()).toMatchObject({ bubble: '完成啦' })
@@ -1241,7 +1185,6 @@ describe('voice packs in PetService (pet-center M4, issue #677)', () => {
       const plain = pets.find(pet => pet.id === 'plain')
       expect(plain).toBeDefined()
       expect(plain!.panel?.labels).toEqual({ feed: '宠物投喂', hide: '全局藏' })
-      // A pack-less pet receives the global panel as-is.
       const registryBare = voicedRegistry('bare', undefined, {
         globalVoice: normalizeVoicePack({ panel: { labels: { hide: '全局藏' } } }),
       })

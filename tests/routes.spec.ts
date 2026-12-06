@@ -34,7 +34,6 @@ beforeAll(async () => {
     id: 'otter', displayName: '水獭', spritesheetPath: 'spritesheet.webp',
   }), 'utf8')
   writeFileSync(join(assets, 'otter', 'spritesheet.webp'), WEBP_BYTES)
-  // Built-in status decoration (M5, #567).
   mkdirSync(join(assets, 'decorations', 'whale'), { recursive: true })
   writeFileSync(join(assets, 'decorations', 'whale', 'decoration.json'), JSON.stringify({
     decorationManifestVersion: 1,
@@ -105,7 +104,6 @@ describe('pet routes', () => {
     expect(res.status).toBe(200)
     const body = await res.json() as { diagnostics: Array<{ level: string; source: string; message: string }> }
     expect(Array.isArray(body.diagnostics)).toBe(true)
-    // The two fixture pets are v1 manifests: each yields one migration hint.
     const v1Notes = body.diagnostics.filter(d => d.message.includes('treated as renderer'))
     expect(v1Notes.length).toBe(2)
     expect(v1Notes[0]!.level).toBe('warning')
@@ -347,7 +345,6 @@ describe('decoration routes (pet-center M5, #567)', () => {
         const capPort = (srv.address() as AddressInfo).port
         const oversized = await fetch('http://127.0.0.1:' + capPort + '/api/pet/decoration/whale/whale-frames.png')
         expect(oversized.status).toBe(413)
-        // A strip symlinked outside the decoration directory is refused.
         rmSync(join(assets, 'whale-frames.png'))
         const outside = join(root, 'outside.png')
         writeFileSync(outside, Buffer.alloc(4, 1))
@@ -460,7 +457,6 @@ describe('post body failure contract (shared readJsonBody migration)', () => {  
     // Given the full route family registered by makePetRoutes
     // When each route's host auth declaration is inspected
     // Then every route explicitly opts into anonymous instead of inheriting the
-    // host webserver's default authenticated gate.
     expect(routes.length).toBeGreaterThan(0)
     for (const route of routes) {
       expect(route.auth, route.path).toBe('anonymous')

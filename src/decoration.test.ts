@@ -1,8 +1,3 @@
-/**
- * Status-decoration manifest tests (pet-center M5, #567): fail-closed
- * structure, warn-and-drop content, duration normalization and the
- * PNG/WebP entry discipline.
- */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -144,8 +139,6 @@ describe('safeDecorationEntry', () => {
   })
 
   it('rejects case-mismatched extensions (the route serves paths verbatim)', () => {
-    // A lenient case check would pass validation here, but the asset route
-    // matches the declared path exactly and 403s on case-sensitive hosts.
     expect(safeDecorationEntry('img/FRAMES.PNG')).toBeUndefined()
     expect(safeDecorationEntry('img/frames.WebP')).toBeUndefined()
     expect(safeDecorationEntry('img/frames.png')).toBe('img/frames.png')

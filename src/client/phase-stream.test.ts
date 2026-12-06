@@ -10,15 +10,15 @@ describe('createPhaseStream', () => {
     const stream = createPhaseStream()
     const seen: ActivityPhase[] = []
     const off = stream.subscribe(phase => seen.push(phase))
-    stream.push('idle')       // unchanged: no dispatch
+    stream.push('idle')
     stream.push('thinking')
-    stream.push('thinking')   // unchanged: no dispatch
+    stream.push('thinking')
     stream.push('done')
     expect(seen).toEqual(['thinking', 'done'])
     expect(stream.get()).toBe('done')
     off()
     stream.push('idle')
-    expect(seen).toHaveLength(2) // no dispatch after unsubscribe
+    expect(seen).toHaveLength(2)
   })
 })
 
@@ -64,7 +64,7 @@ describe('RendererRegistry', () => {
     expect(note?.textContent).toContain('live2d')
     expect(note?.textContent).toContain('supported')
     handle.dispose()
-    handle.dispose() // idempotent
+    handle.dispose()
     expect(ctx.container.querySelector('[data-dsh-pet-renderer-fallback]')).toBeNull()
   })
 })

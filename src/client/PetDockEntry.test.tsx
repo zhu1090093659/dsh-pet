@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
-/**
- * The hidden-state summon button opts into the L2 semantic attributes
- * (issue #506): it carries data-dsh-part="summon-button" so skins can target
- * it without hash-class selectors.
- */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
-// The npm SDK's client half is a closure-factory bundle for the GUI's
-// __ModuleLoader__ (not importable under vitest); provide the defineStore
-// the pet store needs (same fake-store pattern as the settings-card tests).
 vi.mock('@deepseek-ai/dsh-client-store', () => ({
   defineStore: (spec: {
     init: () => unknown
@@ -46,7 +38,6 @@ beforeAll(() => {
 
 afterEach(cleanup)
 
-/** Snapshot fixture with the pet hidden (the summon-button state). */
 const hiddenSnapshot: PetStateView = {
   animation: 'idle',
   phase: 'idle',

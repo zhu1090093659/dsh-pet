@@ -1,9 +1,3 @@
-/**
- * jyn (女仆鲸鱼娘) pet manifest + on-disk frames guard:
- * 78-frame (74 source + 4 RIFE bridge) seamless idle, shy/shy2/shy3
- * interactions, work/success/fail loop, and the sleep -> sleeping loop
- * (sleep intro is one-shot, falls back into the sleeping loop).
- */
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -39,7 +33,6 @@ describe('jyn pet manifest', () => {
       expect(frames2d.tracks[t].fallback).toBe('work')
     }
     expect(frames2d.tracks.work.loop ?? true).toBe(true)
-    // sleep intro is one-shot and settles into the sleeping loop.
     expect(frames2d.tracks.sleep.loop).toBe(false)
     expect(frames2d.tracks.sleep.fallback).toBe('sleeping')
     expect(frames2d.tracks.sleeping.loop ?? true).toBe(true)
@@ -106,13 +99,10 @@ describe('jyn pet manifest', () => {
     const action = skin?.clickActions?.find(a => a.track === 'lanhainishang-lift-skirt')
     expect(action).toBeDefined()
     expect(action?.probability).toBeCloseTo(0.3, 6)
-    // The action track is one-shot and settles back to the idle base.
     const track = res.manifest.frames2d?.tracks[action!.track]
     expect(track).toBeDefined()
     expect(track?.loop).toBe(false)
     expect(track?.fallback).toBe('idle')
-    // Skins only inherit actions declared on themselves: lanhainishang
-    // never carries the anyejinjin angry action.
     const angry = skin?.clickActions?.find(a => a.track === 'anyejinjin-angry')
     expect(angry).toBeUndefined()
   })
@@ -128,7 +118,6 @@ describe('jyn pet manifest', () => {
     const idleTrack = res.manifest.frames2d?.tracks[skin!.idleTrack]
     expect(idleTrack).toBeDefined()
     expect(idleTrack?.loop ?? true).toBe(true)
-    // Click-action probabilities are asserted by the dedicated split test below.
   })
 
   it('bingjing-gongzhu skin overrides the sleep and work gameplay tracks', () => {
@@ -140,9 +129,6 @@ describe('jyn pet manifest', () => {
     const rest = res.manifest.frames2d?.tracks['bingjing-gongzhu-rest']
     expect(rest).toBeDefined()
     expect(rest?.loop ?? true).toBe(true)
-    // Work: the skin plays its own work loop while the mode is 'work', and its
-    // own result animations settle back into that loop (fallback), while the
-    // 10s adjudication itself stays the shared gameplay.work rule.
     expect(skin?.gameplayTracks?.['work']).toBe('bingjing-gongzhu-work')
     const work = res.manifest.frames2d?.tracks['bingjing-gongzhu-work']
     expect(work).toBeDefined()
@@ -153,14 +139,11 @@ describe('jyn pet manifest', () => {
       const result = res.manifest.frames2d?.tracks[track]
       expect(result, state).toBeDefined()
       expect(result?.loop).toBe(false)
-      // Result animations fall back into the skin's own work loop, not the default one.
       expect(result?.fallback).toBe('bingjing-gongzhu-work')
     }
-    // The adjudication rule is pet-level and shared by every skin.
     const rule = res.manifest.gameplay?.work
     expect(rule?.tickMs).toBe(10000)
     expect(rule?.successProbability).toBeCloseTo(0.5, 6)
-    // Other skins keep the default sleep intro and default work loop.
     const other = skins?.find(s => s.id === 'lanhainishang')
     expect(other?.gameplayTracks).toBeUndefined()
   })
@@ -176,19 +159,15 @@ describe('jyn pet manifest', () => {
       'bingjing-gongzhu-tsundere',
     ])
     for (const action of actions) {
-      // Even split: ~1/3 each (the last entry absorbs the float remainder).
       expect(action.probability).toBeCloseTo(1 / 3, 3)
       const track = res.manifest.frames2d?.tracks[action.track]
       expect(track).toBeDefined()
       expect(track?.loop).toBe(false)
       expect(track?.fallback).toBe('idle')
     }
-    // The cumulative roll consumes the unit interval, so every click plays
-    // exactly one of the three actions (no plain-boost remainder).
     const total = actions.reduce((sum, a) => sum + a.probability, 0)
     expect(total).toBeCloseTo(1, 6)
     expect(total).toBeGreaterThanOrEqual(1 - 1e-9)
-    // Skin actions never leak onto other skins.
     const other = skins?.find(s => s.id === 'anyejinjin')
     for (const action of actions) {
       expect(other?.clickActions?.find(a => a.track === action.track)).toBeUndefined()

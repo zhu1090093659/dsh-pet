@@ -1,24 +1,6 @@
 #!/usr/bin/env node
 'use strict'
 
-/**
- * dsh-pet — pet tooling for the DSH Web GUI pet center (issue #623).
- *
- * Pets are pure asset directories (pet.json + assets). This CLI validates a
- * pet directory against the v2 contract (v1 manifests are compat-read with a
- * migration hint) and installs it into $DSH_HOME/pets/<id>/. It never touches
- * cordis.patch.yml and never downloads anything — Live2D pets additionally
- * need the user-supplied Cubism Core (see the package README).
- *
- * Commands:
- *   dsh-pet validate <dir>   validate manifest + declared assets + Live2D closure
- *                            + optional voice.json (pet-center M4, issue #677)
- *   dsh-pet install <dir>    validate, then copy into $DSH_HOME/pets/<id>/
- *                            [--force overwrites an existing same-id install]
- *
- * The validator/parsers are imported from the dsh-pet package sources
- * (erasable TS, node strip-only mode) — never re-implemented here.
- */
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -26,7 +8,6 @@ const { pathToFileURL } = require('node:url')
 
 const SRC = path.join(__dirname, '..', 'src')
 
-/** Load the package's contract surface (erasable TS via strip-only mode). */
 async function loadContracts() {
   const manifest = await import(pathToFileURL(path.join(SRC, 'manifest-v2.ts')).href)
   const model3 = await import(pathToFileURL(path.join(SRC, 'model3.ts')).href)
@@ -44,7 +25,6 @@ function printDiagnostics(diagnostics) {
   return errors
 }
 
-/** Existence checks for the assets a manifest declares (and Live2D closure). */
 async function checkAssets(dir, manifest, contracts) {
   const diagnostics = []
   const error = (message) => diagnostics.push({ level: 'error', message })
@@ -83,7 +63,6 @@ async function checkAssets(dir, manifest, contracts) {
   return diagnostics
 }
 
-/** Validate an optional voice.json (M4, #677): structure fail-closed, content warn-only. */
 function checkVoicePack(dir, contracts) {
   const diagnostics = []
   const file = path.join(dir, 'voice.json')

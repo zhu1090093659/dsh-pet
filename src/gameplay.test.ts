@@ -1,8 +1,3 @@
-/**
- * Gameplay tests — the manifest block (fail-closed structure, parsed through
- * parsePetManifest) and the host engine (lazy settle, effects, rolls) with
- * injected clock/rng for determinism.
- */
 import { describe, expect, it } from 'vitest'
 import { parsePetManifest } from './manifest-v2.ts'
 import {
@@ -21,7 +16,6 @@ import {
   type PetGameplayManifest,
 } from './gameplay.ts'
 
-/** A miku-shaped frames2d manifest carrying the full gameplay block. */
 function mikuManifest(gameplay: Record<string, unknown>): Record<string, unknown> {
   return {
     petManifestVersion: 2,
@@ -154,7 +148,6 @@ describe('gameplay manifest', () => {
 
   it('user declares extra named modes and sees them listed after sleep', () => {
     // Given a manifest that adds two named modes; when it is parsed; then both
-    // modes survive and the declared list appends them after sleep.
     const withModes = mikuManifest({
       ...FULL_GAMEPLAY,
       modes: {
@@ -176,7 +169,6 @@ describe('gameplay manifest', () => {
 
   it('user declares a roam block and malformed ones are rejected', () => {
     // Given a valid roam block; when it is parsed; then it round-trips while
-    // malformed variants fail closed.
     const roam = { state: 'happy', intervalMs: 12_000, probability: 0.5, distanceMin: 80, distanceMax: 220, speed: 90 }
     const parsed = parsePetManifest(mikuManifest({ ...FULL_GAMEPLAY, roam }), 'mem')
     expect(parsed.ok).toBe(true)
@@ -191,7 +183,6 @@ describe('gameplay manifest', () => {
 
   it('user restricts the roam directions to a declared subset', () => {
     // Given a roam block; when directions are omitted or restricted; then the
-    // default four apply and a bad list fails closed.
     const roam = { state: 'happy', intervalMs: 15_000, probability: 0.2, distanceMin: 80, distanceMax: 220, speed: 90 }
     const plain = parsePetManifest(mikuManifest({ ...FULL_GAMEPLAY, roam }), 'mem')
     expect(plain.ok).toBe(true)
@@ -208,7 +199,6 @@ describe('gameplay manifest', () => {
 
   it('user drops a persisted mode the manifest no longer declares', () => {
     // Given a manifest with one extra mode; when the persisted ids are checked;
-    // then only declared ids (never prototype keys) count.
     const parsed = parsePetManifest(mikuManifest({
       ...FULL_GAMEPLAY,
       modes: { bath: { state: 'happy' } },
@@ -219,10 +209,8 @@ describe('gameplay manifest', () => {
     expect(isDeclaredMode(def, 'work')).toBe(true)
     expect(isDeclaredMode(def, 'sleep')).toBe(true)
     expect(isDeclaredMode(def, 'bath')).toBe(true)
-    // A mode that was persisted before the manifest dropped it is not declared.
     expect(isDeclaredMode(def, 'wash')).toBe(false)
     expect(isDeclaredMode(def, 'ghost')).toBe(false)
-    // Object.prototype members must never count as declared modes.
     expect(isDeclaredMode(def, 'constructor')).toBe(false)
     expect(isDeclaredMode(def, 'toString')).toBe(false)
     expect(modeStateOf(def, 'constructor')).toBeUndefined()
@@ -231,7 +219,6 @@ describe('gameplay manifest', () => {
 
   it('user cannot declare malformed or reserved extra modes', () => {
     // Given reserved and malformed mode blocks; when each is parsed; then every
-    // one of them fails closed.
     expect(parsePetManifest(mikuManifest({ modes: { sleep: { state: 'bath' } } }), 'mem').ok).toBe(false)
     expect(parsePetManifest(mikuManifest({ modes: { work: { state: 'bath' } } }), 'mem').ok).toBe(false)
     expect(parsePetManifest(mikuManifest({ modes: { bath: { state: 'ghost' } } }), 'mem').ok).toBe(false)
@@ -266,20 +253,17 @@ describe('gameplay engine', () => {
     const state = initialGameplayState(def, 0)
     state.stats.hunger = 50
     state.mode = 'sleep'
-    // 10 minutes pass with an active session: hunger -10 (1/min), mood -5,
-    // energy -2.5 then +20 sleep restore (10 x 30s ticks x 4), coins +10.
     const changed = settleGameplay(state, def, 600_000, { sessionActive: true })
     expect(changed).toBe(true)
     expect(state.stats.hunger).toBe(40)
     expect(state.stats.mood).toBe(95)
-    expect(state.stats.energy).toBe(100) // 97.5 + 20 clamped to max
+    expect(state.stats.energy).toBe(100)
     expect(state.currencies.coins).toBe(10)
     expect(state.settledAt).toBe(600_000)
   })
 
   it('user activates a declared extra mode and its restore ticks', () => {
     // Given a manifest with a bath mode; when the pet sits in it; then the mode
-    // restore pays mood on its own interval.
     const parsed = parsePetManifest(mikuManifest({
       ...FULL_GAMEPLAY,
       modes: { bath: { state: 'bath', label: 'Bath', restore: { stat: 'mood', amount: 3, intervalMs: 1000 } } },
@@ -294,22 +278,18 @@ describe('gameplay engine', () => {
     const state = initialGameplayState(bathDef, 0)
     state.stats.mood = 10
     state.mode = 'bath'
-    // 5 s of bath: 5 x 3 mood, minus 5 s of the 0.5/min baseline decay
     settleGameplay(state, bathDef, 5000, { sessionActive: true })
     expect(state.stats.mood).toBeCloseTo(10 - (5 / 60) * 0.5 + 15, 4)
   })
 
   it('user keeps a 1 s mode cadence across a fast polling interval', () => {
     // Given a fast 200 ms poll loop; when ten seconds elapse; then the mode
-    // still pays exactly ten ticks with no drift.
     const parsed = parsePetManifest(mikuManifest({
       ...FULL_GAMEPLAY,
       modes: { bath: { state: 'bath', restore: { stat: 'mood', amount: 3, intervalMs: 1000 } } },
     }), 'mem')
     if (!parsed.ok) throw new Error('fixture must parse')
     const bathDef = parsed.manifest.gameplay!
-    // Start above zero: a stat parked at 0 is exempt from decay, which would
-    // otherwise hide part of the decay side of the balance.
     const state = initialGameplayState(bathDef, 0)
     state.stats.mood = 50
     state.mode = 'bath'
@@ -318,7 +298,6 @@ describe('gameplay engine', () => {
       now += 200
       settleGameplay(state, bathDef, now, { sessionActive: true })
     }
-    // 10 s of 200 ms polls still pays exactly 10 x 3 mood (carry, no drift)
     expect(state.stats.mood).toBeCloseTo(50 + 30 - (10 / 60) * 0.5, 4)
   })
 
@@ -326,9 +305,6 @@ describe('gameplay engine', () => {
     const state = initialGameplayState(def, 0)
     state.stats.energy = 20
     state.mode = 'sleep'
-    // Simulate 30 frequent settles every 2,000 ms (total 60,000 ms = 1 min).
-    // Passive income interval: 60,000 ms -> should grant 1 coin on 30th settle.
-    // Sleep restore interval: 30,000 ms (+4 energy each) -> should grant on 15th and 30th settle.
     let now = 0
     for (let i = 1; i <= 30; i++) {
       now += 2_000
@@ -337,7 +313,6 @@ describe('gameplay engine', () => {
         expect(state.stats.energy).toBeCloseTo(20 - (i * 2 / 60) * 0.25, 4)
         expect(state.currencies.coins ?? 0).toBe(0)
       } else if (i === 15) {
-        // At 30,000 ms: first sleep tick hits (+4 energy)
         expect(state.stats.energy).toBeCloseTo(20 - 0.125 + 4, 4)
         expect(state.currencies.coins ?? 0).toBe(0)
       } else if (i < 30) {
@@ -345,13 +320,11 @@ describe('gameplay engine', () => {
         expect(state.currencies.coins ?? 0).toBe(0)
       }
     }
-    // At 60,000 ms (30th tick): second sleep tick hits (+4 energy = +8 total), passive income hits (+1 coin)
     expect(state.stats.energy).toBeCloseTo(20 - 0.25 + 8, 4)
     expect(state.currencies.coins).toBe(1)
     expect(state.incomeCarryMs).toBe(0)
     expect(state.restoreCarryMs).toBe(0)
 
-    // Leaving sleep mode clears restoreCarryMs
     state.restoreCarryMs = 10_000
     state.mode = null
     settleGameplay(state, def, now + 1_000, { sessionActive: true })
@@ -362,10 +335,10 @@ describe('gameplay engine', () => {
     const state = initialGameplayState(def, 0)
     state.mode = 'work'
     settleGameplay(state, def, 60_000, { sessionActive: true })
-    expect(state.stats.hunger).toBe(95) // working: 5/min
+    expect(state.stats.hunger).toBe(95)
     const idle = initialGameplayState(def, 0)
     settleGameplay(idle, def, 300_000, { sessionActive: false })
-    expect(idle.stats.affection).toBe(99) // idle decay 0.2/min over 5 min
+    expect(idle.stats.affection).toBe(99)
   })
 
   it('clamps effects into stat max and currency floors', () => {
@@ -376,7 +349,7 @@ describe('gameplay engine', () => {
   })
 
   it('rolls touch branches by cumulative probability with no-op mass', () => {
-    const zone = def.touch!.zones[0]! // head: 5% hit
+    const zone = def.touch!.zones[0]!
     expect(rollTouchBranch(zone, () => 0.04)?.state).toBe('happy')
     expect(rollTouchBranch(zone, () => 0.5)).toBeUndefined()
     const legs = def.touch!.zones[2]!
@@ -390,7 +363,6 @@ describe('gameplay engine', () => {
     const lottery = def.shop!.items[2]!.lottery!
     expect(drawLotteryTier(lottery, () => 0.00005).prize).toBe(1_000_000)
     expect(drawLotteryTier(lottery, () => 0.5).prize).toBe(50)
-    // Sum < 1: the uncovered roll mass falls through to the last tier.
     expect(drawLotteryTier(lottery, () => 0.9999).prize).toBe(50)
   })
 

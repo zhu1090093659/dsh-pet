@@ -1,20 +1,5 @@
 name: Release
 
-# Release pipeline. Pushing a vX.Y.Z tag is the single release switch, and the
-# tag is the version source of truth - the job refuses to publish when
-# package.json disagrees with it. Publishing needs the repository secret
-# NPM_TOKEN (an npm automation token for the @linxin666 scope).
-#
-# The workflow can also be dispatched with an existing tag. That lane exists
-# because npm publish itself succeeds before the registry finishes serving the
-# new version (npm answers "your package is being processed"), and a release
-# that failed only its propagation check must be completable without moving or
-# re-pushing the tag: the publish step is idempotent, so a dispatched run skips
-# it and finishes with the registry assertion and the GitHub Release.
-#
-# A tag push does not run ci.yml (that fires on branch pushes and pull
-# requests), so the same gates run again here: the tag is validated on its own
-# before anything reaches npm.
 
 on:
   push:
@@ -110,9 +95,7 @@ jobs:
           fi
           cp "$notes" "$RUNNER_TEMP/release-notes.md"
 
-      # Idempotent on purpose: a dispatched run for a tag that already
-      # published must not die here, because npm rejects a version that
-      # already exists.
+      # Dispatched re-runs skip publishing: npm rejects a version that already exists.
       - name: Publish to npm
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -127,12 +110,7 @@ jobs:
           echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" > ~/.npmrc
           npm publish --access public --tag latest --registry=https://registry.npmjs.org/
 
-      # A publish success line is not a trust boundary. npm accepts the upload
-      # and then serves it only once its own processing finishes; that lag was
-      # measured in minutes here (pet 0.3.25 took about eight), so the budget
-      # is deliberately longer than any observed delay before the Release is
-      # cut. A tag that fails only this step is completable from the dispatch
-      # lane without re-publishing.
+      # npm accepts an upload before the registry serves it; allow time for propagation.
       - name: Verify the published version resolves
         env:
           VERSION: ${{ steps.release.outputs.version }}

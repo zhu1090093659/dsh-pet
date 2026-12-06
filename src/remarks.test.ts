@@ -16,14 +16,11 @@ describe('BUILTIN_REMARKS', () => {
       expect(pool.length).toBeGreaterThanOrEqual(8)
       expect(pool.every(line => line.trim() !== '')).toBe(true)
     }
-    // The legacy first lines keep the plugin's original wording so existing
-    // installs and tests never see a different opening reaction.
     expect(BUILTIN_REMARKS.pet[0]).toBe('咕噜咕噜～被摸摸好舒服！')
     expect(BUILTIN_REMARKS.petCooldown[0]).toBe('摸过头啦，让鲸鱼娘歇口气～')
     expect(BUILTIN_REMARKS.feed[0]).toBe('呜哇！小鱼干好好吃！')
     expect(BUILTIN_REMARKS.feedCooldown[0]).toBe('吃饱啦，晚点再喂～')
     expect(BUILTIN_REMARKS.noTreats[0]).toBe('没有小鱼干了，多陪我工作一会儿吧～')
-    // Repo-wide ban on emoji characters: the pools must stay plain text.
     const emoji = /[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/u
     for (const kind of REMARK_KINDS) {
       for (const line of BUILTIN_REMARKS[kind]) expect(line).not.toMatch(emoji)
@@ -38,7 +35,6 @@ describe('RemarkPicker', () => {
     const second = picker.pick('pet')
     expect(first).toBe(BUILTIN_REMARKS.pet[0])
     expect(second).toBe(BUILTIN_REMARKS.pet[1])
-    // Per-slot counters: the feed slot still opens with its own first line.
     expect(picker.pick('feed')).toBe(BUILTIN_REMARKS.feed[0])
   })
 

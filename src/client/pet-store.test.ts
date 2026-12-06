@@ -1,8 +1,3 @@
-/**
- * The pet store's poll-publish contract against the real client-store engine:
- * an unchanged snapshot must skip the write (immer records no modification,
- * zustand never notifies), while any transition that matters still publishes.
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { PetStateView } from '../service.ts'
 import { createPetStore } from './pet-store.ts'
@@ -39,12 +34,10 @@ describe('pet store setSnapshot publish skipping', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     expect(store.getSnapshot().state).toBe('ready')
 
-    // A fresh, deep-equal object is what every poll tick delivers.
     store.actions.setSnapshot(snapshot())
     expect(listener).toHaveBeenCalledTimes(1)
     expect(store.getSnapshot().snapshot).toBe(first)
 
-    // Any content change publishes again.
     store.actions.setSnapshot(snapshot({ phase: 'thinking', animation: 'running' }))
     expect(listener).toHaveBeenCalledTimes(2)
   })
@@ -58,8 +51,6 @@ describe('pet store setSnapshot publish skipping', () => {
     store.actions.setState('error', 'pet.state transport error')
     expect(listener).toHaveBeenCalledTimes(2)
 
-    // The success transition (error -> ready) must land despite the equal
-    // payload, or the UI would stay stuck on the transport-error banner.
     store.actions.setSnapshot(snapshot())
     expect(listener).toHaveBeenCalledTimes(3)
     expect(store.getSnapshot().state).toBe('ready')
@@ -78,8 +69,6 @@ describe('pet store setSnapshot publish skipping', () => {
     store.actions.setFeedback({ text: '喵', kind: 'pet', at: 1 })
     expect(store.getSnapshot().feedback).toEqual({ text: '喵', kind: 'pet', at: 1 })
 
-    // The next identical poll (a fresh but deep-equal object) skips the
-    // publish and keeps the exact snapshot reference the UI already holds.
     const before = store.getSnapshot().snapshot
     store.actions.setSnapshot(snapshot({ gameplay: { stats: { mood: 70 }, mode: 'work' } }))
     expect(store.getSnapshot().snapshot).toBe(before)

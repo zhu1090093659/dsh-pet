@@ -1,18 +1,10 @@
 /** @vitest-environment jsdom */
 
-/**
- * The pet settings section contract: the 'settings.section' wrapper mounts the
- * card as a first-level settings page. The card is always open, so the enabled
- * switch renders as an Inherit/On/Off select without any expansion interaction.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore, type ComponentProps } from 'react'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-// The npm SDK's client half is a closure-factory bundle for the GUI's
-// __ModuleLoader__ (not importable under vitest); provide the one value
-// member the card chain needs.
 vi.mock('@deepseek-ai/dsh-client-store', () => ({
   createSnapshotStore: (init: unknown) => {
     let value = init
@@ -43,12 +35,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** English translate stub (same shape the sibling settings-card tests use). */
 const t: PetSettingsSectionProps['t'] = (key) => {
   return (en as Record<string, string>)[key] ?? key
 }
 
-/** Minimal in-memory form backing the card controller. */
 class FakeScope implements ConfigForm<PetSettings> {
   value: PetSettings
   base: PetSettings
@@ -100,7 +90,6 @@ class FakeScope implements ConfigForm<PetSettings> {
   }
 }
 
-/** Bind the controller's face into the section's prop shape (mirrors the slot renderer). */
 function sectionProps(scope: ConfigForm<PetSettings>) {
   const controller = new PetSettingsCardController(scope)
   const face = controller.inject()
@@ -182,7 +171,6 @@ describe('PetSettingsSection', () => {
     // Then the card reports the failure instead of a landed write
     const failure = await screen.findByText(en['settings.saveFailed'])
     expect(failure.getAttribute('role')).toBe('status')
-    // And the refused text stays in the field for the user to correct
     expect(scope.value.size).toBe(160)
     expect((size as HTMLInputElement).value).toBe('240')
   })
@@ -248,19 +236,15 @@ describe('atlas image load retry mechanism', () => {
       expect(createdImages).toHaveLength(1)
       expect(imageReady).toBe(false)
 
-      // First attempt fails
       createdImages[0]!.onerror!()
       expect(imageReady).toBe(false)
 
-      // Advance timer by 1000ms for first retry
       vi.advanceTimersByTime(1000)
       expect(createdImages).toHaveLength(2)
 
-      // Second attempt succeeds
       createdImages[1]!.onload!()
       expect(imageReady).toBe(true)
 
-      // Cleanup
       cancelled = true
       if (retryTimer !== undefined) clearTimeout(retryTimer)
       const lastImg = activeImg as { onload: unknown; onerror: unknown } | null

@@ -1,32 +1,3 @@
-/**
- * Voice-pack normalization and merge (pet-center M4, issue #677).
- *
- * A voice pack is the optional 'voice.json' inside a pet directory, or the
- * global '$DSH_HOME/pets/.voice.json' override file — pure JSON content that
- * layers pet copy over the built-in pools. Two halves:
- *
- *  - 'overrides': the chatter pools (status / tools / toolRemaining /
- *    whispers) handed to the chatter engines through a VoicePoolsProvider;
- *  - 'panel': the hover-panel chrome (button labels, stat formats, action
- *    subset) served to the browser half through PetDefinition.panel.
- *
- * Discipline split matches the registry: STRUCTURE is fail-closed per file
- * (a non-object root drops the whole pack with a warning), CONTENT is
- * warn-and-drop per slot — one bad line never breaks a pet. The JSON Schema
- * twin lives at contracts/voice-pack-v1.schema.json for documentation and
- * external tooling; this hand-rolled normalizer is authoritative (the
- * repository ships no schema-validator runtime).
- *
- * Placeholder policy (each pool kind whitelists its own tokens):
- *  - status / whisper pools / panel labels: no placeholders allowed — a line
- *    carrying any '{...}' token is dropped with a warning;
- *  - tools: {tool} and {hint}; toolRemaining: {n}; panel stats:
- *    {rank} / {n} / {points}.
- *
- * This file is imported directly by scripts/dsh-pet under node's strip-only
- * TypeScript mode: keep it erasable-syntax-only.
- * @module @linxin666/dsh-pet/voice-pack
- */
 
 import {
   STATUS_SCENES,
@@ -40,63 +11,41 @@ import {
 import { normalizePetRemarks, type PetRemarks } from './remarks.ts'
 import type { AffinityRankName } from './affinity.ts'
 
-/** Schema version this module normalizes (optional field; missing = 1). */
 export const VOICE_PACK_V1 = 1 as const
 
-/** Hover-panel action buttons a pack can show or hide (canonical order). */
 export const PANEL_ACTIONS = ['feed', 'rename', 'hide'] as const
 export type PanelAction = (typeof PANEL_ACTIONS)[number]
 
-/** Panel label slots (unset slots keep the client's i18n dictionary copy). */
 export const PANEL_LABEL_KEYS = ['feed', 'rename', 'hide', 'confirm'] as const
 export type PanelLabelKey = (typeof PANEL_LABEL_KEYS)[number]
 
-/** Panel stat slots ({rank}/{n}/{points} interpolate the live values). */
 export const PANEL_STAT_KEYS = ['rank', 'treats', 'points'] as const
 export type PanelStatKey = (typeof PANEL_STAT_KEYS)[number]
 
-/** Hover-panel chrome overrides served to the browser half. */
 export interface PetPanelView {
-  /** Button / input labels; unset slots keep the i18n dictionary copy. */
   labels?: Partial<Record<PanelLabelKey, string>>
-  /** Stat line formats; unset slots keep the i18n dictionary copy. */
   stats?: Partial<Record<PanelStatKey, string>>
-  /** Actions to render in canonical order; absent = all three; [] = none. */
   actions?: PanelAction[]
-  /**
-   * Display-only affinity ladder: replaces the built-in tier names for this
-   * pet. Points, rewards, cooldowns and the persisted ledger are untouched.
-   */
   ranks?: readonly AffinityRankName[]
 }
 
-/** One normalized voice pack (a pet's voice.json or the global override). */
 export interface VoicePack {
-  /** Chatter pool overrides (draw-time merged with the built-in pools). */
   overrides: VoicePackOverrides
-  /** Hover-panel chrome, when the pack declares any. */
   panel?: PetPanelView
-  /** Pat/feed interaction remark pools (issue #1226). */
   remarks?: PetRemarks
-  /** Affinity rank name overrides (issue #1226). */
   ranks?: Record<string, string>
 }
 
-/** Hard caps shared by every pool slot (mirrors the remarks discipline). */
 export const VOICE_POOL_LINES_MAX = 64
 export const VOICE_LINE_MAX = 160
 export const VOICE_LABEL_MAX = 40
 export const VOICE_STAT_MAX = 80
 
-/** Hard cap on a pet-declared affinity ladder (entries). */
 export const RANK_LADDER_MAX = 16
-/** Longest accepted rank name in a pet-declared ladder (characters). */
 export const RANK_NAME_MAX = 24
 
-/** Any '{token}' placeholder (no nesting, no newlines). */
 const PLACEHOLDER_PATTERN = /{[^{}]*}/g
 
-/** Allowed placeholder tokens per pool kind (absent kind = none allowed). */
 const PLACEHOLDER_WHITELIST: Partial<Record<PoolKind, readonly string[]>> = {
   tools: ['{tool}', '{hint}'],
   toolRemaining: ['{n}'],
@@ -109,13 +58,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Trim, length-cap and placeholder-check one copy line; undefined to drop. */
 function normalizeLine(raw: string, kind: PoolKind, onWarning: (message: string) => void): string | undefined {
   const trimmed = raw.trim()
   if (trimmed === '') return undefined
   let capped = trimmed.length > VOICE_LINE_MAX ? trimmed.slice(0, VOICE_LINE_MAX) : trimmed
-  // The length cap may cut a placeholder token in half, leaving a dangling
-  // '{' that would render literally; drop the tail from the unmatched brace.
   const dangling = capped.lastIndexOf('{')
   if (dangling !== -1 && capped.indexOf('}', dangling) === -1) {
     onWarning('line cut at an unterminated placeholder; tail dropped: ' + capped.slice(0, 40) + '...')
@@ -133,14 +79,6 @@ function normalizeLine(raw: string, kind: PoolKind, onWarning: (message: string)
   return capped
 }
 
-/**
- * Normalize one pool slot. Accepts a single line or an array; non-string
- * entries warn and drop, empty lines drop silently, lines over the length
- * cap truncate, illegal placeholders drop the line, and pools over the line
- * cap keep their first lines. An explicit empty pool normalizes to [] (the
- * whisper channels read that as mute) while an absent slot normalizes to
- * undefined (the slot keeps the built-in pool).
- */
 export function normalizePool(
   raw: unknown,
   kind: PoolKind,
@@ -167,7 +105,6 @@ export function normalizePool(
   return pool
 }
 
-/** Normalize whisper category pools; a key replaces that category's built-in pool (an explicit empty pool mutes it). */
 export function normalizeWhisperCategories(
   raw: unknown,
   onWarning: (message: string) => void = () => {},
@@ -189,7 +126,6 @@ export function normalizeWhisperCategories(
   return Object.keys(pools).length > 0 ? pools : undefined
 }
 
-/** Normalize whisper outcome pools; a key replaces that outcome's built-in pool (an explicit empty pool mutes it). */
 export function normalizeWhisperResults(
   raw: unknown,
   onWarning: (message: string) => void = () => {},
@@ -211,7 +147,6 @@ export function normalizeWhisperResults(
   return Object.keys(pools).length > 0 ? pools : undefined
 }
 
-/** Validate one rank name slot of a declared ladder. */
 function rankName(
   raw: unknown,
   index: number,
@@ -230,14 +165,6 @@ function rankName(
   return trimmed
 }
 
-/**
- * Normalize one pet-declared affinity ladder (`panel.ranks`). A ladder is
- * all-or-nothing: it must be an array of 1-{@link RANK_LADDER_MAX} entries,
- * start at min 0, sort ascending with unique minima, and carry names of
- * 1-{@link RANK_NAME_MAX} characters. Any violation warns and drops the
- * whole ladder, so the pet keeps the built-in names instead of a half-broken
- * ladder; a bad ladder never rejects the pet.
- */
 export function normalizeRankLadder(
   raw: unknown,
   onWarning: (message: string) => void = () => {},
@@ -284,7 +211,6 @@ export function normalizeRankLadder(
   return ladder
 }
 
-/** Normalize the panel block (labels / stats / actions / ranks; warn-and-drop). */
 export function normalizePanel(
   raw: unknown,
   onWarning: (message: string) => void = () => {},
@@ -345,7 +271,6 @@ export function normalizePanel(
         }
         seen.add(entry as PanelAction)
       }
-      // Canonical order, deduplicated; an explicit empty array hides all.
       panel.actions = PANEL_ACTIONS.filter(action => seen.has(action))
     }
   }
@@ -361,17 +286,10 @@ export function normalizePanel(
   return panel
 }
 
-/** Voice-pack top-level fields ('$schema' mirrors the schema twin; drift-locked in tests). */
 export const VOICE_PACK_KEYS = new Set(['$schema', 'voicePackVersion', 'status', 'tools', 'toolRemaining', 'whispers', 'panel', 'remarks', 'ranks'])
 
-/** Allowed whisper-section fields (drift-locked in tests). */
 export const WHISPER_KEYS = new Set(['categories', 'results'])
 
-/**
- * Normalize one raw voice.json document into a VoicePack, or undefined when
- * the file cannot serve as a pack at all (non-object root — structure is
- * fail-closed per file). Every slot issue is a warning, never a throw.
- */
 export function normalizeVoicePack(
   raw: unknown,
   onWarning: (message: string) => void = () => {},
@@ -435,8 +353,6 @@ export function normalizeVoicePack(
     } else {
       for (const key of Object.keys(whispersRaw)) {
         if (key === 'generic' || key === 'rules') {
-          // pet M6: keyword and ambient whisper channels are gone; legacy
-          // fields are ignored with a warning, never mapped to the new shape.
           onWarning('whispers.' + key + ' is no longer supported and was ignored')
         } else if (!WHISPER_KEYS.has(key)) {
           onWarning('unknown whispers field ' + key + ' ignored')
@@ -486,12 +402,6 @@ export function normalizeVoicePack(
   }
 }
 
-/**
- * Merge voice-pack layers into one pack; later layers win per slot. The
- * built-in pools are NOT a layer here — the chatter engines fall back to
- * them per key at draw time. Merge order for a selected pet:
- * mergeVoicePacks(registry.globalVoice, entry.voice).
- */
 export function mergeVoicePacks(...layers: (VoicePack | undefined)[]): VoicePack | undefined {
   const overrides: VoicePackOverrides = {}
   const labels: NonNullable<PetPanelView['labels']> = {}
@@ -520,8 +430,6 @@ export function mergeVoicePacks(...layers: (VoicePack | undefined)[]): VoicePack
       if (layer.panel.labels !== undefined) Object.assign(labels, layer.panel.labels)
       if (layer.panel.stats !== undefined) Object.assign(stats, layer.panel.stats)
       if (layer.panel.actions !== undefined) actions = layer.panel.actions
-      // A ladder is atomic: a declaring layer replaces the previous ladder
-      // whole instead of merging tiers across layers.
       if (layer.panel.ranks !== undefined) panelRanks = layer.panel.ranks
     }
     if (layer.remarks !== undefined) {

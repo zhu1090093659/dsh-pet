@@ -1,18 +1,5 @@
-/**
- * dsh-pet host half — mounts the pet service and its HTTP routes. The
- * browser half (the './client' entry) renders the selected pet and drives it
- * through the same-origin '/api/pet/*' JSON endpoints plus the '/pet/<id>/*'
- * media route. The host builds the multi-pet registry once at startup from
- * the package assets, the hatch-pet custom pets directory, and composed
- * config entries; adding a pet means dropping a manifest + atlas into one of
- * those sources, never touching host or client code. Install via
- * 'dsh plugin --profile web add link:<dsh-web>/packages/dsh-pet'; the
- * cordis.patch.yml inserts this plugin row.
- * @module @linxin666/dsh-pet
- */
 
 import { Context, type Volatile } from '@deepseek-ai/cordis'
-// Type-only: pulls the settings service's Context merge (ctx.settings).
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import z from '@deepseek-ai/schemastery'
@@ -123,17 +110,10 @@ export {
   PET_ASSET_PREFIX,
 } from './routes.ts'
 
-/** Stable cordis plugin name (matches cordis.patch.yml insert id). */
 export const name = 'pet'
 
-/** Services required before the pet can mount its surfaces. */
 export const inject = ['webServer']
 
-/**
- * Defaults of the fields the pet's settings page edits. They are the schema
- * defaults of the pet row's own config, i.e. what a field the profile entry
- * never set resolves to.
- */
 export const PET_FORM_DEFAULTS = {
   visible: true,
   size: 160,
@@ -146,107 +126,38 @@ export const PET_FORM_DEFAULTS = {
   statusBubbles: DEFAULT_STATUS_BUBBLE_MODE,
 } as const
 
-/**
- * One settings field as the config carries it. The Host commits an edit into
- * the running config through a live reference rather than remounting the row,
- * so a field usually arrives as that reference; a plain value appears when the
- * plugin runs outside a Loader (tests, direct mounts).
- */
 export type LiveField<T> = Volatile<T> | T
 
-/** The pet's settings fields, as a profile entry's config declares them. */
 export interface PetFormConfig {
-  /** Master switch for the plugin (browser half + host routes). */
   enabled?: LiveField<boolean>
-  /** Status-decoration master switch (pet-center M5, #567); defaults to on. */
   decorationEnabled?: LiveField<boolean>
-  /**
-   * Whether the pet renders its own session/status bubbles (issue #6);
-   * defaults to 'auto', which is exactly the behavior that shipped before
-   * the switch existed.
-   */
   statusBubbles?: LiveField<PetStatusBubbleMode | undefined>
-  /** Master switch for the pet surface. */
   visible?: LiveField<boolean>
-  /** Scale of the rendered pet in px (sprite cell height). */
   size?: LiveField<number>
-  /** Horizontal inset from the viewport right edge, px. */
   right?: LiveField<number>
-  /** Vertical inset from the viewport bottom edge, px. */
   bottom?: LiveField<number>
-  /** Bubble typography multiplier on the automatic size following (#1549). */
   bubbleScale?: LiveField<number>
-  /** Selected pet id (a registry entry; the service clamps stale values). */
   petId?: LiveField<string | undefined>
 }
 
-/**
- * Plugin configuration. Under the 0.1.7 settings model a plugin's own Cordis
- * Config IS its settings page: the Host derives one form per profile entry
- * from this schema, so the fields the pet card edits live here with the
- * defaults the card inherits, next to the tuning block a profile may still
- * declare.
- *
- * Every page field is `volatile()` on purpose. The Host serves exactly the
- * volatile fields of a Config and refuses writes to any other path, and a
- * volatile field is the one it can commit into the RUNNING config: the pet
- * reads the edited value from the live reference instead of being remounted
- * for each edit (see `syncSettings` in `apply`). petId stays a plain string
- * because the service clamps the value against the registry, so a stored
- * selection naming a removed pet cannot invalidate the entry.
- */
 export const Config = z.object({
   visible: z.boolean().default(PET_FORM_DEFAULTS.visible).volatile(),
   size: z.number().step(1).min(DISPLAY_SIZE_MIN).max(DISPLAY_SIZE_MAX).default(PET_FORM_DEFAULTS.size).volatile(),
   right: z.number().step(1).min(0).max(DISPLAY_INSET_MAX).default(PET_FORM_DEFAULTS.right).volatile(),
   bottom: z.number().step(1).min(0).max(DISPLAY_INSET_MAX).default(PET_FORM_DEFAULTS.bottom).volatile(),
   bubbleScale: z.number().step(0.05).min(BUBBLE_SCALE_MIN).max(BUBBLE_SCALE_MAX).default(PET_FORM_DEFAULTS.bubbleScale).volatile(),
-  // An absent profile choice must leave the selection persisted in pet.json
-  // intact across restarts (aggregate rows have no served Host pet form).
   petId: z.string().volatile(),
   enabled: z.boolean().default(PET_FORM_DEFAULTS.enabled).volatile(),
   decorationEnabled: z.boolean().default(PET_FORM_DEFAULTS.decorationEnabled).volatile(),
-  // The pet's own session/status bubbles (issue #6). 'auto' is the shipped
-  // behavior; 'off' is the opt-in a user (or a plugin that drives its own
-  // bubble surface) needs, and it hides ONLY those bubbles — the sprite, the
-  // interaction feedback and a sibling plugin's announcement bubble stay.
   statusBubbles: z.union([...STATUS_BUBBLE_MODES]).default(PET_FORM_DEFAULTS.statusBubbles).volatile(),
 })
 
-/**
- * Read one live config field.
- * @param field - the field's live reference, plain value, or nothing at all.
- * @param fallback - value used when the field is absent.
- * @returns the current field value.
- */
 function readLive<T>(field: LiveField<T> | undefined, fallback: T): T {
   if (field === undefined) return fallback
   const ref = field as { get?: () => T | undefined }
   return typeof ref.get === 'function' ? ref.get() ?? fallback : field as T
 }
 
-/**
- * Resolve one display field of the section. The precedence is deliberate:
- *
- * 1. an explicit profile value (`committed`) — the user's own choice, and the
- *    only signal that carries a value equal to the schema default on purpose;
- * 2. a live value the row committed at runtime, i.e. one that differs from the
- *    schema default, which is all an untouched field ever resolves to;
- * 3. what the pet's own `pet.json` already holds (`persisted`), so a field the
- *    profile never touched keeps the position the user dragged instead of
- *    snapping back to the schema default on the next mount.
- *
- * Step 3 is what makes a drag survive a restart. The display fields carry
- * schema defaults (`right: 24`, `bottom: 20` — the bottom-right corner), and a
- * config that never set them reads back exactly like one that set them to the
- * defaults, so without `persisted` the startup section resets the layout every
- * time the profile commits none — which is what an aggregate install does.
- * @param key - the display field to resolve.
- * @param live - the row config's own field, absent when the entry declares none.
- * @param persisted - the display the pet already shows (its own `pet.json`).
- * @param committed - the profile layer's explicit display values, when known.
- * @returns the value the pet runs with.
- */
 function displayField<K extends keyof PetDisplayConfig>(
   key: K,
   live: LiveField<PetDisplayConfig[K]> | undefined,
@@ -261,40 +172,12 @@ function displayField<K extends keyof PetDisplayConfig>(
   return kept === undefined ? value : kept
 }
 
-/**
- * The settings section the pet runs with: the effective values of the row's
- * own config. `fallbackPetId` covers a mount whose config names no pet at all
- * (a direct mount outside a Loader) — under a Loader the schema default is
- * always present, so the persisted selection stands whenever the config
- * carries it. `persisted` and `committed` give the display fields the same
- * treatment; see {@link displayField}.
- * @param config - the effective config of the pet row.
- * @param fallbackPetId - pet id to use when the config names none.
- * @param persisted - the display the pet already shows (its own `pet.json`).
- * @param committed - the profile layer's explicit display values, when known.
- * @returns the resolved settings section.
- */
 export function petSettingsSection(
   config: PetFormConfig,
   fallbackPetId: string,
   persisted: Partial<PetDisplayConfig> = {},
   committed: Partial<PetDisplayConfig> = {},
 ): PetSettingsSection {
-  // `visible` and `enabled` answer two DIFFERENT questions and are kept
-  // apart on purpose (#1762):
-  //
-  // - `visible` is the pet's own hide/show intent, persisted in its pet.json
-  //   and written by the sprite's hide/summon control and by the aggregate
-  //   shell's fallback switch.
-  // - `enabled` is the plugin master switch, which hides the pet whatever that
-  //   own intent says.
-  //
-  // The effective "is it on screen" state is the conjunction, and it belongs at
-  // the single point that PRODUCES the view (see PetService.state), never here
-  // and never written back to pet.json. Folding it into this field is what made
-  // the master switch one-way: switching it off stored the derived `false` as
-  // the user's own intent, so switching it on again (or restarting) read that
-  // stored `false` back and the pet never returned.
   const enabled = readLive(config.enabled, PET_FORM_DEFAULTS.enabled)
   return {
     visible: displayField('visible', config.visible, persisted, committed),
@@ -305,41 +188,17 @@ export function petSettingsSection(
     petId: readLive(config.petId, fallbackPetId),
     enabled,
     decorationEnabled: readLive(config.decorationEnabled, PET_FORM_DEFAULTS.decorationEnabled),
-    // Not a display field: the bubble switch has no persisted pet.json twin
-    // (it is a plugin-level rendering preference, like `decorationEnabled`),
-    // so it reads the live value directly and normalizes anything unknown to
-    // the shipped default instead of trusting the document.
     statusBubbles: statusBubbleMode(readLive<PetStatusBubbleMode | undefined>(config.statusBubbles, undefined)),
   }
 }
 
-/** The settings row ids a pet install is served under, most specific first. */
 const PET_SETTINGS_ROW_IDS: readonly string[] = ['web-ui-pet', 'ui-pet', PET_SETTINGS_NAMESPACE]
 
-/**
- * The fields this host half reads off one settings descriptor. The settings
- * service serves one descriptor per plugin row (see `describe`), and a plugin's
- * own config IS its settings page, so the two that matter here are the row's
- * namespace and the profile layer's explicit values.
- */
 interface ServedSettingsRow {
-  /** The profile entry's id, which is also this plugin's settings namespace. */
   ns: string
-  /** The profile layer's explicit values; absent fields were never committed. */
   user?: Partial<PetDisplayConfig>
 }
 
-/**
- * The settings row serving this plugin's own config, or undefined when the
- * settings service is not mounted (a direct mount) or serves no row for the pet.
- *
- * Every settings write has to address this row's id, and that id is not the
- * package's plugin name: an aggregate bundle renames child rows (`pet` becomes
- * `web-ui-pet`). The browser half resolves the same id through its own
- * `servedEntryId`, so both halves write to one namespace.
- * @param ctx - the plugin's context.
- * @returns the serving row, when there is one.
- */
 function servedRow(ctx: Context): ServedSettingsRow | undefined {
   try {
     const settings = ctx.get('settings', false) as { describe(): readonly ServedSettingsRow[] } | undefined
@@ -355,10 +214,8 @@ function servedRow(ctx: Context): ServedSettingsRow | undefined {
   }
 }
 
-/** Register the pet service and its API + asset routes on the context. */
 export const apply = mountOnce('@linxin666/dsh-pet', applyImpl)
 
-/** Plugin config: the tuning block a profile may declare plus the pet's settings fields. */
 export type PetPluginConfig = Omit<PetConfig, 'enabled' | 'decorationEnabled'> & PetFormConfig
 
 function applyImpl(ctx: Context, config: PetPluginConfig = {}): void {
@@ -374,27 +231,10 @@ function applyImpl(ctx: Context, config: PetPluginConfig = {}): void {
     statusBubbles: statusBubbleMode(readLive<PetStatusBubbleMode | undefined>(config.statusBubbles, undefined)),
     registry,
   })
-  // The mirror back into the settings document (see syncSettingsFromPet) has to
-  // address the row that serves this plugin's config, which an aggregate bundle
-  // renames; the id is resolved lazily, once the composition serves it.
   service.settingsNamespaceProvider = () => servedRow(ctx)?.ns
 
-  // The effective settings ARE this row's own config: the Host serves one form
-  // per profile entry from `Config` above, and every edit is committed into the
-  // running config, so the plugin re-reads the section here instead of holding
-  // a separate settings document (0.1.6 registered one through
-  // settings.installSection/register and re-resolved it on every change). The
-  // display fields additionally read the persisted layout and the profile layer,
-  // so a mount with a config that never set them cannot reset a dragged
-  // position to the schema defaults (see displayField).
   const current = (): PetSettingsSection =>
     petSettingsSection(config, service.selectedPetId(), service.display(), servedRow(ctx)?.user)
-  // The browser half talks to the pet through same-origin JSON endpoints and
-  // loads each pet's atlas from the registry's own media route (RPC domains
-  // are platform-registered, so the pet serves its own API — the same
-  // pattern as dsh-remote-web-ui's /api/pair family). The routes are
-  // registered while the plugin is enabled; toggling the setting off makes
-  // the pet API disappear until it is re-enabled.
   const routes = makePetRoutes({ service, ctx })
   let disposeRoutes: (() => void) | undefined
   const syncRoutes = (): void => {
@@ -412,25 +252,14 @@ function applyImpl(ctx: Context, config: PetPluginConfig = {}): void {
       disposeRoutes = undefined
     }
   }
-  // Apply the row's config to the running service: pet.json mirrors the live
-  // display the drag / hide / summon interactions write (see
-  // syncSettingsFromPet), so a section the settings surface never touched
-  // resolves back to exactly what the pet already shows (the composition
-  // 'base' of the pre-0.1.7 section).
   const syncSettings = (): void => {
     const section = current()
     service.applySettingsSection(section)
     service.setEnabled(section.enabled ?? true)
     syncRoutes()
   }
-  // A settings edit lands in this row's live config reference and is announced
-  // here; the entry is NOT remounted for it, so the pet applies the new section
-  // itself (the pre-0.1.7 host ran the section's onChange hook for this).
   ctx.on('loader/volatile-update', () => { syncSettings() })
   ctx.inject(['settings'], (settingsCtx) => {
-    // The pet ships its own settings card (the browser half's
-    // 'settings.section' page), so the Host must not also generate a page for
-    // this entry from Config.
     settingsCtx.effect(() => {
       try {
         return settingsCtx.settings.configure({ auto: false }, ctx.fiber)
@@ -444,11 +273,6 @@ function applyImpl(ctx: Context, config: PetPluginConfig = {}): void {
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
-    /**
-     * Volatile config values were committed into the running fiber without a
-     * remount; dispatched to the owning fiber only. Declared by the Loader and
-     * restated here because this package carries no dependency on its types.
-     */
     'loader/volatile-update'(paths: readonly (readonly string[])[]): void
   }
 }

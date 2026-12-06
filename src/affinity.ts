@@ -1,49 +1,21 @@
-/**
- * Affinity score — pure, clock-injected. The pet grows closer the more you
- * work together and care for it: every completed turn earns a small reward,
- * petting earns a tiny one (cooldown-gated), feeding earns the most.
- * Persistence lives in the service; this module only computes transitions.
- * Reaction copy resolves from the shared remark library (first line of each
- * built-in pool); the ledger layers per-pet custom remarks on top.
- * @module @linxin666/dsh-pet/affinity
- */
 
 import { BUILTIN_REMARKS, builtinRemark } from './remarks.ts'
 
-/** One interaction the user can perform on the pet. */
 export type PetInteraction = 'pet' | 'feed'
 
-/** Affinity state as persisted. */
 export interface AffinityState {
-  /** Total affinity points, capped at AFFINITY_MAX. */
   points: number
-  /** Epoch ms of the last pet interaction. */
   lastPetAt: number
-  /** Epoch ms of the last feed. */
   lastFeedAt: number
-  /** Total pet count (lifetime). */
   pets: number
-  /** Total feed count (lifetime). */
   feeds: number
-  /** Total pet attempts rejected by cooldown (lifetime). */
   petRejects: number
-  /** Total feed attempts rejected by cooldown (lifetime). */
   feedRejects: number
-  /** Total completed turns witnessed (lifetime). */
   turns: number
 }
 
-/**
- * Affinity points cap. Historically 100; removed so long-term companions
- * keep growing — the default limit is now the full 999,999,999 range.
- */
 export const AFFINITY_MAX = 999_999_999
 
-/** Affinity ranks by points; the pet visibly grows with its rank.
- *  The original four tiers (0/25/50/80) are unchanged; higher tiers reach
- *  into the extended cap so the ladder stays meaningful for veteran
- *  companions. Marker glyphs are plain ASCII (the repo bans all emoji
- *  characters); they read as a growing star trail alongside the rank name. */
 export const AFFINITY_RANKS = [
   { min: 0, name: '幼鲸', emoji: '*' },
   { min: 25, name: '伙伴', emoji: '**' },
@@ -56,17 +28,12 @@ export const AFFINITY_RANKS = [
   { min: 100_000, name: '鲸生共渡', emoji: '*********' },
 ] as const
 
-/** One tier of a pet-declared affinity ladder (voice.json `panel.ranks`). */
 export interface AffinityRankName {
-  /** Minimum points for this tier; the first entry is always 0. */
   min: number
-  /** Default rank name shown in every locale without an English variant. */
   name: string
-  /** Optional English name used when the UI locale is English. */
   nameEn?: string
 }
 
-/** A resolved rank: the effective name plus the display-only marker. */
 export interface AffinityRank {
   min: number
   name: string
@@ -74,7 +41,6 @@ export interface AffinityRank {
   emoji: string
 }
 
-/** English translations for the 9 built-in affinity rank names (#1226). */
 export const AFFINITY_RANKS_EN: Readonly<Record<string, string>> = {
   '幼鲸': 'Baby Whale',
   '伙伴': 'Companion',
@@ -87,17 +53,11 @@ export const AFFINITY_RANKS_EN: Readonly<Record<string, string>> = {
   '鲸生共渡': 'Lifelong Companion',
 }
 
-/** Interaction tuning (all in points / ms). */
 export interface AffinityConfig {
-  /** Points per completed turn. */
   turnReward: number
-  /** Points per pet; applied only outside the pet cooldown. */
   petReward: number
-  /** Cooldown between pets, ms. */
   petCooldownMs: number
-  /** Points per feed. */
   feedReward: number
-  /** Cooldown between feeds, ms. */
   feedCooldownMs: number
 }
 
@@ -122,19 +82,13 @@ export function emptyAffinity(): AffinityState {
   }
 }
 
-/** Outcome of one interaction. */
 export interface InteractionOutcome {
-  /** Mutated affinity state (caller persists it). */
   affinity: AffinityState
-  /** Points actually gained (0 when inside the cooldown). */
   delta: number
-  /** Human-readable reaction copy the UI shows as a bubble. */
   reaction: string
-  /** True when the interaction was accepted (outside cooldown). */
   accepted: boolean
 }
 
-/** Built-in ladder lookup (the fallback for pets with no declared ladder). */
 function builtinRankOf(points: number): (typeof AFFINITY_RANKS)[number] {
   let rank: (typeof AFFINITY_RANKS)[number] = AFFINITY_RANKS[0]!
   for (const candidate of AFFINITY_RANKS) {
@@ -143,12 +97,6 @@ function builtinRankOf(points: number): (typeof AFFINITY_RANKS)[number] {
   return rank
 }
 
-/**
- * Rank for a point total. A pet-declared ladder replaces the tier names while
- * the built-in ladder still supplies the display marker; without a ladder the
- * built-in ladder answers unchanged. Points, thresholds and the persisted
- * ledger are untouched — the ladder is a display-only rename.
- */
 export function rankOf(points: number, ladder?: readonly AffinityRankName[]): AffinityRank {
   const builtin = builtinRankOf(points)
   if (ladder === undefined || ladder.length === 0) return builtin
@@ -164,23 +112,18 @@ export function rankOf(points: number, ladder?: readonly AffinityRankName[]): Af
   }
 }
 
-/** Read-only affinity snapshot suited for the RPC view shape. */
 export interface PetAffinityView {
   points: number
   rank: string
-  /** English rank name when the pet declared one (an English UI shows this). */
   rankEn?: string
   rankEmoji: string
   pets: number
   feeds: number
   turns: number
-  /** True while the pet interaction is inside its cooldown. */
   petCooldown: boolean
-  /** True while the feed is inside its cooldown. */
   feedCooldown: boolean
 }
 
-/** Derive the read-only view of one affinity state at a wall-clock instant. */
 export function affinityViewOf(
   state: AffinityState,
   nowMs: number,
@@ -205,18 +148,11 @@ function clamp(points: number): number {
   return Math.min(AFFINITY_MAX, Math.max(0, points))
 }
 
-/** Built-in reaction selected deterministically from a persisted counter. */
 function countedRemark(kind: 'pet' | 'petCooldown' | 'feed' | 'feedCooldown', count: number): string {
   const pool = BUILTIN_REMARKS[kind]
   return pool[Math.max(0, Math.floor(count)) % pool.length] ?? builtinRemark(kind)
 }
 
-/**
- * Apply one interaction to a copy of the state (immutable style: returns a
- * new object; the caller replaces the persisted state). Cooldowns only
- * apply once the pet has been interacted with at least once (last*At === 0
- * means "never", so the first pet/feed always lands).
- */
 export function applyInteraction(
   state: AffinityState,
   kind: PetInteraction,
@@ -267,7 +203,6 @@ export function applyInteraction(
   return { affinity: state, delta: 0, reaction: '', accepted: false }
 }
 
-/** Reward one completed turn (called by the host on `done`). */
 export function applyTurnReward(
   state: AffinityState,
   config: AffinityConfig = defaultAffinityConfig,

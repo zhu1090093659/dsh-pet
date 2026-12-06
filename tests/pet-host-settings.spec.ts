@@ -1,11 +1,3 @@
-/**
- * Host-half settings lifecycle for the 0.1.7 cohort. A plugin's settings ARE
- * its own Cordis Config now: the pet row serves its page from `Config`, the
- * Host commits an edit into the RUNNING config reference, and the row is not
- * remounted for it. These tests mount the real plugin on a context that
- * records the web-server routes and the settings page policy, then drive that
- * commit the way the Loader announces it.
- */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -18,10 +10,8 @@ import { apply } from '../src/index.ts'
 import { loadPetPersist } from '../src/persist.ts'
 import { resolvePetManifest, type PetRegistry } from '../src/registry.ts'
 
-/** A live config reference the test can drive, as the Host commits into it. */
 type LiveRef<T> = Volatile<T> & { set(value: T): void }
 
-/** Stand-in for the Host's live config reference: a settings edit commits here. */
 function liveRef<T extends string | number | boolean>(initial: T): LiveRef<T> {
   let value = initial
   return {
@@ -30,7 +20,6 @@ function liveRef<T extends string | number | boolean>(initial: T): LiveRef<T> {
   }
 }
 
-/** Two pets, so a selection can actually change. */
 function fixtureRegistry(): PetRegistry {
   const warnings: string[] = []
   const whale = resolvePetManifest({
@@ -55,10 +44,8 @@ function fixtureRegistry(): PetRegistry {
 
 let home: string
 let ctx: Context
-/** Paths the pet currently serves through the web server. */
 const served = new Set<string>()
 const pagePolicies: Array<{ auto?: boolean }> = []
-/** Settings writes the pet mirrored back, in order. */
 const updates: Array<{ ns: string, patch: object }> = []
 const size: LiveRef<number> = liveRef<number>(160)
 const right: LiveRef<number> = liveRef<number>(24)
@@ -80,8 +67,6 @@ beforeAll(() => {
       pagePolicies.push(presentation)
       return () => {}
     },
-    // The row an aggregate bundle serves the pet config as, with a profile
-    // layer that commits nothing (the layout comes from the pet's own file).
     describe: () => [{ ns: 'web-ui-pet', user: {} }],
     update: (ns: string, patch: object) => {
       updates.push({ ns, patch })
@@ -106,7 +91,6 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true })
 })
 
-/** Announce a committed settings edit the way the Loader does. */
 function commitSettings(): void {
   ctx.emit('loader/volatile-update', [])
 }
@@ -141,14 +125,11 @@ describe('pet row configuration lifecycle', () => {
   it('user keeps the dragged position when the row applies a config that commits no layout', () => {
     // Given a pet.json the user dragged the pet to
     expect(loadPetPersist(home).display).toMatchObject({ right: 48, bottom: 80 })
-    // And a row whose config is back at the display schema defaults, which is
-    // what a profile that never committed a layout resolves to on every mount
     right.set(24)
     bottom.set(20)
     // When the row applies that section
     commitSettings()
     // Then the pet keeps the position it was dragged to instead of snapping
-    // back to the bottom-right corner the schema defaults describe
     expect(loadPetPersist(home).display).toMatchObject({ right: 48, bottom: 80 })
   })
 
@@ -167,8 +148,6 @@ describe('pet row configuration lifecycle', () => {
     // When the Loader announces the volatile commit
     commitSettings()
     // Then the repair write addresses the row that serves this plugin's own
-    // config, which an aggregate bundle renames ('pet' becomes 'web-ui-pet'), so
-    // the mirror cannot leave a dragged position unrecorded
     const mirrored = updates[updates.length - 1]
     expect(mirrored?.ns).toBe('web-ui-pet')
     expect(mirrored?.patch).toMatchObject({ right: 48, bottom: 80 })
@@ -182,7 +161,6 @@ describe('pet row configuration lifecycle', () => {
     // Then the routes are withdrawn
     expect([...served]).toEqual([])
 
-    // And the next edit brings them back for an enabled plugin
     enabled.set(true)
     commitSettings()
     expect([...served]).toContain('/api/pet/state')

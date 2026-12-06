@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * PetSprite rename-box keyboard handling. The rename input must treat
- * Enter/Escape keydowns that arrive during IME composition (candidate
- * selection) as composition input, never as submit/cancel (issue #89).
- */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { PetSprite, type PetSpriteProps } from './PetSprite.tsx'
@@ -15,7 +10,6 @@ import type { GameplayBus } from './gameplay-hud.ts'
 import { rowOf, type PetAnimation } from '../state.ts'
 import type { DecorationView } from '../contracts/status-decoration.ts'
 
-/** A minimal pet definition (geometry + tracks) as served by the host. */
 function petDefinition(): PetDefinition {
   const track = (frames: number[], durations: number[], loop = true, fallback?: PetAnimation): PetTrackDef => ({
     frames,
@@ -48,7 +42,6 @@ function petDefinition(): PetDefinition {
   }
 }
 
-/** Snapshot fixture: idle whale girl named 泡泡. */
 const snapshot: PetStateView = {
   animation: 'idle',
   phase: 'idle',
@@ -70,10 +63,7 @@ const snapshot: PetStateView = {
 }
 
 beforeAll(() => {
-  // Deterministic zh copy for button labels.
   document.documentElement.lang = 'zh'
-  // Prefer-reduced-motion matches: the sprite loop then never schedules a
-  // frame timer, keeping the test free of animation timers.
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: (query: string) => ({
@@ -94,7 +84,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** Build the mocked props for one render. */
 function petProps(overrides: Partial<PetSpriteProps> = {}): PetSpriteProps {
   return {
     snapshot,
@@ -114,7 +103,6 @@ function petProps(overrides: Partial<PetSpriteProps> = {}): PetSpriteProps {
   }
 }
 
-/** Render the pet with mocked callbacks; returns the rename/open spys + the RTL result. */
 function renderPet(overrides: Partial<PetSpriteProps> = {}): {
   onRename: ReturnType<typeof vi.fn>
   onOpenSession: ReturnType<typeof vi.fn>
@@ -126,17 +114,12 @@ function renderPet(overrides: Partial<PetSpriteProps> = {}): {
   return { onRename, onOpenSession, result }
 }
 
-/** Hover the sprite to open the panel, then click the rename button. */
 function openRename(): HTMLInputElement {
   fireEvent.pointerOver(screen.getByRole('button', { name: '鲸鱼娘' }))
   fireEvent.click(screen.getByText('改名'))
   return screen.getByPlaceholderText('输入新名字') as HTMLInputElement
 }
 
-/**
- * Fire a keydown whose native event reports an active IME composition, the
- * way Chromium marks Enter/Escape pressed to select or dismiss a candidate.
- */
 function fireComposingKeydown(target: Element, key: string): void {
   fireEvent.compositionStart(target)
   const native = new window.KeyboardEvent('keydown', {
@@ -145,8 +128,6 @@ function fireComposingKeydown(target: Element, key: string): void {
     cancelable: true,
     isComposing: true,
   })
-  // jsdom does not implement KeyboardEvent.isComposing, so pin the flag on
-  // the dispatched native event exactly as the browser would report it.
   Object.defineProperty(native, 'isComposing', { value: true })
   fireEvent(target, native)
   fireEvent.compositionEnd(target)
@@ -157,7 +138,6 @@ describe('PetSprite custom visual (pet-center M3)', () => {
     renderPet({ visual: <canvas data-testid="custom-visual" /> })
     const spriteEl = screen.getByRole('button', { name: '鲸鱼娘' })
     expect(spriteEl.querySelector('[data-testid="custom-visual"]')).toBeTruthy()
-    // The atlas background never applies while a renderer visual owns the box.
     expect(spriteEl.style.backgroundImage).toBe('')
   })
 })
@@ -258,7 +238,6 @@ describe('PetSprite rename input', () => {
     expect(onRename).not.toHaveBeenCalled()
     expect(screen.getByPlaceholderText('输入新名字')).toBe(input)
     expect(input.value).toBe('泡泡酱')
-    // Once the composition is over, Enter submits normally.
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onRename).toHaveBeenCalledWith('泡泡酱')
     expect(screen.queryByPlaceholderText('输入新名字')).toBeNull()
@@ -270,15 +249,12 @@ describe('PetSprite rename input', () => {
     fireEvent.change(input, { target: { value: 'abc' } })
     fireComposingKeydown(input, 'Escape')
     expect(screen.getByPlaceholderText('输入新名字')).toBe(input)
-    // A real Escape outside composition closes the box without renaming.
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(onRename).not.toHaveBeenCalled()
     expect(screen.queryByPlaceholderText('输入新名字')).toBeNull()
   })
 
   it('ignores Enter between compositionStart and compositionEnd even when isComposing is false (#303)', () => {
-    // WeChat IME (Windows) marks composition keydowns with isComposing ===
-    // false; only the explicit composition events can be trusted.
     const { onRename } = renderPet()
     const input = openRename()
     fireEvent.change(input, { target: { value: '泡泡酱' } })
@@ -301,9 +277,6 @@ describe('PetSprite rename input', () => {
   })
 
   it('keeps the rename panel open when the pointer leaves mid-rename (#303)', () => {
-    // An IME candidate window is an OS-level window: moving the pointer onto
-    // it fires pointerleave on the float. The hide timer must not unmount
-    // the input mid-composition (that crashes some IMEs / the renderer).
     vi.useFakeTimers()
     try {
       renderPet()
@@ -313,7 +286,6 @@ describe('PetSprite rename input', () => {
       fireEvent.pointerOut(float!, { relatedTarget: null })
       act(() => { vi.advanceTimersByTime(1000) })
       expect(screen.getByPlaceholderText('输入新名字')).toBe(input)
-      // After the rename ends, hover behavior works again.
       fireEvent.keyDown(input, { key: 'Escape' })
       fireEvent.pointerOut(float!, { relatedTarget: null })
       act(() => { vi.advanceTimersByTime(1000) })
@@ -339,21 +311,15 @@ describe('PetSprite hover panel placement', () => {
 
     const panel = screen.getByText('改名').closest('[data-placement]') as HTMLElement
     expect(panel.getAttribute('data-placement')).toBe('above')
-    // No bubble above the sprite: the panel keeps its default 8px gap.
     expect(panel.style.marginBottom).toBe('')
   })
 
   it('lifts the above-panel clear of the status bubble instead of overlapping it', () => {
-    // Regression: the fallback above-placement anchored the panel at the
-    // sprite's top edge — the exact region the status bubble occupies — so
-    // the panel covered the bubble. The panel must now ride above it.
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.className.includes('bubbleStack')) {
-        // The bubble area (stack wrapping the status bubble): 40px tall.
         return { top: 650, right: 1200, bottom: 690, left: 1120, width: 80, height: 40, x: 1120, y: 650, toJSON: () => ({}) }
       }
-      // Sprite (bottom 974 of a 900px viewport) and panel (86px tall).
       return { top: 888, right: 1259, bottom: 974, left: 1105, width: 154, height: 86, x: 1105, y: 888, toJSON: () => ({}) }
     })
 
@@ -365,9 +331,7 @@ describe('PetSprite hover panel placement', () => {
 
     const panel = screen.getByText('改名').closest('[data-placement]') as HTMLElement
     expect(panel.getAttribute('data-placement')).toBe('above')
-    // 40px bubble height + 14px (8px base gap + 6px clearance).
     expect(panel.style.marginBottom).toBe('54px')
-    // The bubble stays rendered while the lifted panel is open.
     expect(screen.queryByText('正在思考')).not.toBeNull()
   })
 
@@ -375,7 +339,6 @@ describe('PetSprite hover panel placement', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 })
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.className.includes('bubbleStack')) {
-        // Two stacked bubbles: 88px tall.
         return { top: 600, right: 1200, bottom: 688, left: 1100, width: 100, height: 88, x: 1100, y: 600, toJSON: () => ({}) }
       }
       return { top: 888, right: 1259, bottom: 974, left: 1105, width: 154, height: 86, x: 1105, y: 888, toJSON: () => ({}) }
@@ -395,7 +358,6 @@ describe('PetSprite hover panel placement', () => {
 
     const panel = screen.getByText('改名').closest('[data-placement]') as HTMLElement
     expect(panel.getAttribute('data-placement')).toBe('above')
-    // 88px stack height + 14px clearance.
     expect(panel.style.marginBottom).toBe('102px')
   })
 })
@@ -422,7 +384,6 @@ describe('PetSprite status bubble', () => {
     expect(screen.queryByText('正在思考')).toBeNull()
   })
 
-  /** Expand a collapsed session stack by hovering its bubble area. */
   function expandStack(): void {
     const stack = screen.getByText('正在思考').closest('div')
     expect(stack).not.toBeNull()
@@ -440,8 +401,6 @@ describe('PetSprite status bubble', () => {
         ],
       },
     })
-    // Only the display session speaks; the other session hides behind the
-    // '+1' badge so the pet never wears a tall bubble stack.
     expect(screen.getAllByText('正在思考')).toHaveLength(1)
     expect(screen.queryByText('正在使用 grep')).toBeNull()
     expect(screen.queryByRole('button', { name: '展开其余 1 个会话的气泡' })).not.toBeNull()
@@ -457,12 +416,10 @@ describe('PetSprite status bubble', () => {
         ],
       },
     })
-    // Hover peek: extras appear, and leaving collapses them again.
     expandStack()
     expect(screen.queryByText('正在使用 grep')).not.toBeNull()
     fireEvent.pointerOut(screen.getByText('正在思考').closest('div')!)
     expect(screen.queryByText('正在使用 grep')).toBeNull()
-    // Badge tap pins the stack open (touch path); tapping again collapses.
     fireEvent.click(screen.getByRole('button', { name: '展开其余 1 个会话的气泡' }))
     expect(screen.queryByText('正在使用 grep')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '收起会话气泡' }))
@@ -481,8 +438,6 @@ describe('PetSprite status bubble', () => {
       },
     })
     expandStack()
-    // The display session appears in the stack exactly once: the legacy
-    // single bubble is not rendered on top of the session list.
     expect(screen.getAllByText('正在思考')).toHaveLength(1)
     expect(screen.queryByText('正在使用 grep')).not.toBeNull()
   })
@@ -497,15 +452,11 @@ describe('PetSprite status bubble', () => {
         ],
       },
     })
-    // The lead session's bubble speaks ITS whisper instead of its status
-    // copy; the collapsed extra session hides behind the badge.
     expect(screen.queryByText('我在这儿陪着你呢，别急别急')).not.toBeNull()
     expect(screen.queryByText('正在思考')).toBeNull()
     expect(screen.queryByText('正在使用 grep')).toBeNull()
-    // Expanding reveals the other session's own bubble, untouched.
     fireEvent.pointerOver(screen.getByText('我在这儿陪着你呢，别急别急').closest('div')!)
     expect(screen.queryByText('正在使用 grep')).not.toBeNull()
-    // The whisper-toned bubble stays clickable and still opens its session.
     fireEvent.click(screen.getByText('我在这儿陪着你呢，别急别急'))
     expect(onOpenSession).toHaveBeenCalledWith('s-a')
   })
@@ -565,7 +516,6 @@ describe('PetSprite status bubble', () => {
         ],
       },
     })
-    // The collapsed stack must be expanded before its extras can be hit.
     fireEvent.pointerOver(screen.getByText('正在思考').closest('div')!)
     fireEvent.click(screen.getByText('正在使用 grep'))
     expect(onOpenSession).toHaveBeenCalledTimes(1)
@@ -573,7 +523,6 @@ describe('PetSprite status bubble', () => {
     fireEvent.click(screen.getByText('正在思考'))
     expect(onOpenSession).toHaveBeenCalledTimes(2)
     expect(onOpenSession).toHaveBeenCalledWith('s-a')
-    // Petting stays on the sprite only: bubble clicks must not pet.
   })
 
   it('clicking the legacy single bubble does not navigate (no session identity)', () => {
@@ -583,9 +532,6 @@ describe('PetSprite status bubble', () => {
   })
 
   it('keeps session bubbles visible and clickable while the hover panel is open', () => {
-    // Regression: the panel used to occupy the same region as the bubble
-    // stack and hide it on hover, so reaching a bubble was impossible. The
-    // panel now opens beside the sprite and the stack stays interactive.
     const { onOpenSession } = renderPet({
       snapshot: {
         ...workingSnapshot,
@@ -596,10 +542,7 @@ describe('PetSprite status bubble', () => {
       },
     })
     fireEvent.pointerOver(screen.getByRole('button', { name: '鲸鱼娘' }))
-    // The hover panel is open...
     expect(screen.queryByText('改名')).not.toBeNull()
-    // ...and the bubbles are still there, still clickable once the collapsed
-    // stack is expanded by hovering it.
     fireEvent.pointerOver(screen.getByText('正在思考').closest('div')!)
     expect(screen.getByText('正在使用 grep')).not.toBeNull()
     fireEvent.click(screen.getByText('正在使用 grep'))
@@ -649,9 +592,6 @@ describe('PetSprite definition-driven render', () => {
     })
     const sprite = screen.getByRole('button', { name: '鲸鱼娘' })
     expect(sprite.style.backgroundPosition).toBe('0px -1120px')
-    // The loop sleeps for the frame's remaining time; jump the clock past the
-    // first item of the sequence (running frames are 250ms each) and fire the
-    // one pending tick.
     now = 1_500
     act(() => { for (const timer of timers.splice(0)) timer.callback() })
     expect(sprite.style.backgroundPosition).toBe('0px -960px')
@@ -682,14 +622,10 @@ describe('PetSprite definition-driven render', () => {
     })
     const sprite = screen.getByRole('button', { name: '鲸鱼娘' })
     const styleSetterSpy = vi.spyOn(sprite.style, 'backgroundPosition', 'set')
-    // Idle frame 0 duration is 400ms. An intermediate tick at 16ms does not
-    // advance the frame, writes nothing, and the loop sleeps to the boundary
-    // (t=400) rather than polling every screen refresh.
     now = 16
     act(() => { for (const timer of timers.splice(0)) timer.callback() })
     expect(styleSetterSpy).not.toHaveBeenCalled()
     expect(timers[0]?.at).toBe(400)
-    // A tick past 400ms advances to frame 1 and should set backgroundPosition once.
     now = 410
     act(() => { for (const timer of timers.splice(0)) timer.callback() })
     expect(styleSetterSpy).toHaveBeenCalledTimes(1)
@@ -742,7 +678,6 @@ describe('PetSprite panel chrome from the voice pack (pet-center M4)', () => {
     expect(screen.queryByText('喂食')).toBeNull()
     expect(screen.queryByText('改名')).toBeNull()
     expect(screen.queryByText('隐藏')).toBeNull()
-    // The stat rows keep rendering.
     expect(screen.getByText('亲密度 幼鲸')).toBeDefined()
     expect(screen.getByText('小鱼干 ×3')).toBeDefined()
   })
@@ -759,8 +694,6 @@ describe('PetSprite panel chrome from the voice pack (pet-center M4)', () => {
   it('substitutes cross-slot placeholders in pack stat formats', () => {
     renderPet({ definition: { ...petDefinition(), panel: { stats: { treats: '鱼干 {n}（{points} 分，{rank}）' } } } })
     fireEvent.pointerOver(screen.getByRole('button', { name: '鲸鱼娘' }))
-    // The host whitelists {rank}/{n}/{points} in every stat slot, so a pack
-    // format may reference any of them; all three live values substitute.
     expect(screen.getByText('鱼干 3（0 分，幼鲸）')).toBeDefined()
   })
 })
@@ -768,7 +701,6 @@ describe('PetSprite gameplay entry in the hover panel (miku generalization)', ()
   it('renders a 玩法 action and routes clicks to the HUD channel', () => {
     const onGameplayMenu = vi.fn()
     renderPet({ onGameplayMenu })
-    // The entry lives in the hover panel; a closed panel shows no chrome.
     expect(screen.queryByText('玩法')).toBeNull()
     fireEvent.pointerOver(screen.getByRole('button', { name: '鲸鱼娘' }))
     expect(screen.getByText('玩法')).toBeDefined()
@@ -819,7 +751,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     expect(el).not.toBeNull()
     expect(el!.getAttribute('aria-hidden')).toBe('true')
     expect(el!.style.backgroundImage).toContain('whale-frames.png')
-    // The bubble keeps its semantics beside the ornament.
     const bubble = document.body.querySelector('[role="status"][aria-live="polite"]')
     expect(bubble).not.toBeNull()
     expect(bubble!.textContent).toContain('正在思考')
@@ -834,8 +765,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     renderPet({ snapshot: { ...snapshot, bubble: '完成', phase: 'done', decoration } })
     const el = ornament()
     expect(el).not.toBeNull()
-    // The harness matchMedia mock reports reduced motion, so the ornament
-    // rests on the segment's first frame (column 2 of a 24px-wide frame).
     expect(el!.style.backgroundPosition).toBe('-48px 0px')
   })
 
@@ -870,8 +799,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     })
     let now = 0
     vi.spyOn(performance, 'now').mockImplementation(() => now)
-    // The ornament and the sprite both schedule by frame duration
-    // (setTimeout), so one capture and one stepping helper drive both loops.
     const timers: { at: number; callback: () => void }[] = []
     let timerId = 0
     vi.spyOn(window, 'setTimeout').mockImplementation(((callback: () => void, delay = 0) => {
@@ -887,9 +814,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
     renderPet({ snapshot: { ...snapshot, bubble: '正在思考', phase: 'thinking', decoration } })
     const el = ornament()!
-    // Run the sprite rAF callbacks immediately (its idle track never moves);
-    // run ornament timers as the clock reaches them, repeatedly, because a
-    // due timer reschedules the next one at now + duration.
     const step = (ms: number): void => {
       for (const callback of frames.splice(0)) callback(now)
       now += ms
@@ -903,7 +827,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
         }
       }
     }
-    // frameWidth = round(64 * 18 / 48) = 24 px; thinking binds frames 0..3.
     expect(el.style.backgroundPosition).toBe('0px 0px')
     act(() => { step(161) })
     expect(el.style.backgroundPosition).toBe('-24px 0px')
@@ -912,7 +835,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     act(() => { step(161) })
     expect(el.style.backgroundPosition).toBe('-72px 0px')
     act(() => { step(161) })
-    // The looping segment wraps back to its first frame.
     expect(el.style.backgroundPosition).toBe('0px 0px')
   })
 
@@ -959,19 +881,14 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
       }
     }
     expect(el.style.backgroundPosition).toBe('0px 0px')
-    // One 500 ms segment (100 + 300 + 50 + 50) plus 1 ms: the catch-up loop
-    // must subtract each frame's own duration, so it lands one full cycle
-    // later on frame 0 with 99 ms of its 100 ms left — not on frame 1.
     act(() => { step(501) })
     expect(el.style.backgroundPosition).toBe('0px 0px')
     act(() => { step(99) })
     expect(el.style.backgroundPosition).toBe('-24px 0px')
-    // Frame 1 lasts 300 ms and the next wake uses that duration.
     act(() => { step(299) })
     expect(el.style.backgroundPosition).toBe('-24px 0px')
     act(() => { step(1) })
     expect(el.style.backgroundPosition).toBe('-48px 0px')
-    // Frames 2 and 3 are 50 ms each.
     act(() => { step(50) })
     expect(el.style.backgroundPosition).toBe('-72px 0px')
     act(() => { step(50) })
@@ -1004,8 +921,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
       return frames.length
     })
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-    // A custom visual keeps the sprite's own frame loop out of the timer
-    // capture, so a pending timer can only be the ornament's.
     renderPet({
       visual: <span data-testid="custom-visual" />,
       snapshot: { ...snapshot, bubble: '完成', phase: 'done', decoration: { ...decoration, loop: false } },
@@ -1024,14 +939,11 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
         }
       }
     }
-    // done binds frames 2..3; the segment starts on frame 2.
     expect(el.style.backgroundPosition).toBe('-48px 0px')
     act(() => { step(161) })
     expect(el.style.backgroundPosition).toBe('-72px 0px')
-    // The ornament stopped scheduling timers.
     expect(timers).toHaveLength(0)
     act(() => { step(161) })
-    // The last frame holds.
     expect(el.style.backgroundPosition).toBe('-72px 0px')
   })
 
@@ -1060,8 +972,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
       return frames.length
     })
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-    // failed binds the single frame 3 of a 24px-wide frame; loop stays true.
-    // The custom visual keeps the sprite's own frame loop out of the capture.
     renderPet({
       visual: <span data-testid="custom-visual" />,
       snapshot: {
@@ -1072,14 +982,11 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
       },
     })
     const el = ornament()!
-    // The ornament settles on its only frame, exactly like the reduced-motion
-    // hold — no timer may start.
     expect(el.style.backgroundPosition).toBe('-72px 0px')
     expect(timers).toHaveLength(0)
     const step = (ts: number): void => { for (const callback of frames.splice(0)) callback(ts) }
     act(() => { step(161) })
     act(() => { step(322) })
-    // The frame never moves and the ornament never reschedules itself.
     expect(el.style.backgroundPosition).toBe('-72px 0px')
     expect(timers).toHaveLength(0)
   })
@@ -1125,9 +1032,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
         }
       }
     }
-    // thinking binds frames 0..3 at 160 ms/frame. The effect holds frame 0;
-    // a step at 80 ms — inside the first frame — must not move the ornament,
-    // and only crossing the 160 ms boundary advances to the next frame.
     expect(el.style.backgroundPosition).toBe('0px 0px')
     act(() => { step(80) })
     expect(el.style.backgroundPosition).toBe('0px 0px')
@@ -1176,14 +1080,10 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
         }
       }
     }
-    // A 500 ms gap (jank / background tab) spans three 160 ms frames; the
-    // ornament must advance through all of them (0 -> 1 -> 2 -> 3), not
-    // drop the surplus time.
     expect(el.style.backgroundPosition).toBe('0px 0px')
     act(() => { step(500) })
     expect(el.style.backgroundPosition).toBe('-72px 0px')
     act(() => { step(161) })
-    // The next frame tick wraps the looping segment back to its first frame.
     expect(el.style.backgroundPosition).toBe('0px 0px')
   })
 
@@ -1213,8 +1113,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
       return frames.length
     })
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-    // The definition comes from '/api/pet/pets', fetched once — a state
-    // poll never replaces it, so both renders share one definition object.
     const definition = petDefinition()
     const { result } = renderPet({ definition, snapshot: { ...snapshot, bubble: '正在思考', phase: 'thinking', decoration } })
     const step = (ms: number): void => {
@@ -1233,8 +1131,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     act(() => { step(161) })
     expect(ornament()!.style.backgroundPosition).toBe('-24px 0px')
     const schedulesBefore = timerSpy.mock.calls.length
-    // The 2 s poll delivers a fresh JSON round-trip: identical content, new
-    // object identities everywhere. The loop must not cancel/restart.
     const repolled: DecorationView = {
       ...decoration,
       cell: { ...decoration.cell },
@@ -1245,7 +1141,6 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     act(() => { step(161) })
     expect(ornament()!.style.backgroundPosition).toBe('-48px 0px')
     expect(clearSpy).not.toHaveBeenCalled()
-    // One reschedule per frame tick; no effect restart added new timers.
     expect(timerSpy.mock.calls.length).toBe(schedulesBefore + 1)
   })
 })
@@ -1256,8 +1151,6 @@ describe('PetSprite portal target', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     renderPet({ portalTarget: host })
-    // The float (sprite chrome) lands inside the owning root, so a
-    // root-keyed suppressor (the portrait mobile layer) hides it as one unit.
     expect(host.querySelector('[role="button"]')).not.toBeNull()
   })
 
@@ -1276,8 +1169,6 @@ describe('PetSprite plugin panel actions (issue #6)', () => {
   it('renders no plugin action while nothing is registered', () => {
     renderPet()
     fireEvent.pointerOver(screen.getByRole('button', { name: '鲸鱼娘' }))
-    // The row is exactly the built-in one: a pet with no sibling plugin
-    // showing an action would mean the extension point leaked a default.
     expect(screen.getByText('喂食')).toBeDefined()
     expect(document.querySelectorAll('[data-dsh-pet-panel-action]')).toHaveLength(0)
   })
@@ -1288,7 +1179,6 @@ describe('PetSprite plugin panel actions (issue #6)', () => {
 
     fireEvent.pointerOver(screen.getByRole('button', { name: '鲸鱼娘' }))
     const action = screen.getByText('换装')
-    // The built-in row keeps its order; the extension follows it.
     const row = action.closest('[class*="actions"]')!
     expect(Array.from(row.children).map(child => child.textContent))
       .toEqual(['喂食', '改名', '隐藏', '换装'])
@@ -1340,7 +1230,6 @@ describe('PetSprite status bubble switch (issue #6)', () => {
 
   it('hides the built-in session and status bubbles when they are switched off', () => {
     renderPet({ snapshot: busy('off') })
-    // Neither the multi-session stack nor the legacy single status bubble.
     expect(screen.queryAllByText('正在思考')).toHaveLength(0)
     expect(screen.queryByText('正在使用 grep')).toBeNull()
   })
@@ -1360,8 +1249,6 @@ describe('PetSprite status bubble switch (issue #6)', () => {
         },
       },
     })
-    // The point of the switch: the pet stops speaking for itself, and a plugin
-    // that drives its own bubble surface still gets the row.
     expect(screen.queryAllByText('正在思考')).toHaveLength(0)
     expect(screen.queryByText('今日 1.2M tokens')).not.toBeNull()
   })
@@ -1373,7 +1260,6 @@ describe('PetSprite status bubble switch (issue #6)', () => {
 })
 
 describe('PetSprite announcement bubbles from several publishers (issue #1812)', () => {
-  /** One publisher's announcement as the host serves it, `ageMs` old. */
   const from = (source: string, amount: string, ageMs = 0): PetAnnouncement => ({
     source,
     kind: 'cost',
@@ -1395,7 +1281,6 @@ describe('PetSprite announcement bubbles from several publishers (issue #1812)',
       },
     })
 
-    // The reported defect: one publisher used to erase the other's bubble.
     expect(screen.queryByText('今日 1.2M tokens')).not.toBeNull()
     expect(screen.queryByText('余额 ¥110.00')).not.toBeNull()
   })
@@ -1413,8 +1298,6 @@ describe('PetSprite announcement bubbles from several publishers (issue #1812)',
       },
     })
 
-    // Each announcement carries its publisher's tag, so the DOM order is what
-    // the bubble stack renders: session bubble first, publishers above it.
     const stack = screen.getByText('正在思考').closest('div')!
     const tags = Array.from(stack.querySelectorAll('[data-dsh-pet-announcement]'))
       .map(node => node.getAttribute('data-dsh-pet-announcement'))
@@ -1424,8 +1307,6 @@ describe('PetSprite announcement bubbles from several publishers (issue #1812)',
   it('renders the singular field alone for a host predating the per-source array', () => {
     renderPet({ snapshot: { ...snapshot, announcement: from('dsh-pet-quota', '今日 1.2M tokens') } })
 
-    // A rolling upgrade must not blank a publisher: the pre-#1812 host field is
-    // still read when the array is absent.
     expect(screen.queryByText('今日 1.2M tokens')).not.toBeNull()
   })
 
@@ -1462,11 +1343,6 @@ describe('PetSprite announcement bubbles from several publishers (issue #1812)',
   })
 })
 
-/**
- * Capture every timer the pet schedules onto a virtual clock. The sprite frame
- * loop sleeps until the next frame boundary (issue #17), so a test steps it by
- * moving the clock and firing whatever became due.
- */
 function captureTimers(clock: () => number): { at: number; callback: () => void }[] {
   const timers: { at: number; callback: () => void }[] = []
   let timerId = 0
@@ -1478,7 +1354,6 @@ function captureTimers(clock: () => number): { at: number; callback: () => void 
   return timers
 }
 
-/** Fire every captured timer once; each one may schedule the next wake. */
 function fireDue(timers: { at: number; callback: () => void }[]): void {
   for (const timer of timers.splice(0)) timer.callback()
 }
@@ -1487,10 +1362,6 @@ describe('PetSprite render cost (issue #17)', () => {
   it('snaps the atlas grid and the sprite box to whole pixels', () => {
     renderPet()
     const sprite = screen.getByRole('button', { name: '鲸鱼娘' })
-    // 192x208 cells at display.size 160 are 147.69px and 160px unrounded. The
-    // box, the atlas grid and every frame offset share the whole-pixel cell,
-    // so a frame change is a whole-pixel translate of the scaled atlas instead
-    // of a fresh resample of the 1536x1872 source.
     expect(sprite.style.width).toBe('148px')
     expect(sprite.style.height).toBe('160px')
     expect(sprite.style.backgroundSize).toBe('1184px 1440px')
@@ -1513,17 +1384,13 @@ describe('PetSprite render cost (issue #17)', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame')
     renderPet()
     const sprite = screen.getByRole('button', { name: '鲸鱼娘' })
-    // Nothing drives the frame loop off the screen refresh any more.
     expect(raf).not.toHaveBeenCalled()
-    // One pending wake: the loop's first tick, which then sleeps to the end of
-    // the frame in play instead of re-arming for the next screen refresh.
     expect(timers).toHaveLength(1)
     act(() => { fireDue(timers) })
     expect(timers[0]?.at).toBe(400)
     now = 410
     act(() => { fireDue(timers) })
     expect(sprite.style.backgroundPosition).toBe('-148px 0px')
-    // Idle frame 1 is already 10ms in, so the next wake is 390ms away.
     expect(timers[0]?.at).toBe(800)
   })
 
@@ -1543,13 +1410,9 @@ describe('PetSprite render cost (issue #17)', () => {
     const timers = captureTimers(() => now)
     renderPet({ snapshot: { ...snapshot, animation: 'failed', phase: 'failed' } })
     const sprite = screen.getByRole('button', { name: '鲸鱼娘' })
-    // 'failed' is a non-looping 8-frame track at 450ms per frame; the 8th frame
-    // holds once the host owns the switch to its fallback.
     now = 8 * 450
     act(() => { fireDue(timers) })
     expect(sprite.style.backgroundPosition).toBe('-' + (7 * 148) + 'px -' + (rowOf('failed') * 160) + 'px')
-    // The track is settled: no timer is pending, so the pet stops waking the
-    // main thread for a frame that cannot change.
     expect(timers).toHaveLength(0)
     const styleSetterSpy = vi.spyOn(sprite.style, 'backgroundPosition', 'set')
     now = 60_000
@@ -1579,9 +1442,6 @@ describe('PetSprite render cost (issue #17)', () => {
     const sprite = screen.getByRole('button', { name: '鲸鱼娘' })
     now = 8 * 450
     act(() => { fireDue(timers) })
-    // A display.size change re-renders without restarting the track, and the
-    // settled loop is woken by nothing: the held frame must be repainted at the
-    // new scale or the box would show a neighbouring cell.
     first.rerender(<PetSprite {...petProps({ definition, display: { ...display, size: 120 }, snapshot: failed })} />)
     expect(sprite.style.width).toBe('111px')
     expect(sprite.style.height).toBe('120px')
@@ -1590,7 +1450,6 @@ describe('PetSprite render cost (issue #17)', () => {
 })
 
 describe('PetSprite roaming (issue #17)', () => {
-  /** Drive the walk loop with a captured requestAnimationFrame. */
   function captureFrame(clock: () => number): { fire: () => void } {
     let pending: FrameRequestCallback | undefined
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
@@ -1617,24 +1476,19 @@ describe('PetSprite roaming (issue #17)', () => {
     renderPet({ onDragEnd, t: tSpy, bus })
     const sprite = screen.getByRole('button', { name: '鲸鱼娘' })
     const float = sprite.parentElement!.parentElement as HTMLDivElement
-    // Open the hover panel: every render then resolves panel copy through t, so
-    // the t call count is a render probe the walk must not disturb.
     fireEvent.pointerOver(sprite)
     const renders = tSpy.mock.calls.length
-    // 24 + 120 right, 60 px/s, so 2s of motion toward right = 144.
     expect(bus.walk?.('left', 120, 60)).toBe(120)
     now = 1_000
     act(() => { frame.fire() })
     expect(float.style.right).toBe('84px')
     expect(float.style.bottom).toBe('20px')
-    // Mid-walk movement is a DOM write, not a React state update.
     expect(tSpy.mock.calls.length).toBe(renders)
     now = 2_000
     act(() => { frame.fire() })
     expect(float.style.right).toBe('144px')
     expect(onDragEnd).toHaveBeenCalledTimes(1)
     expect(onDragEnd).toHaveBeenCalledWith(144, 20)
-    // The landing frame hands the spot to React state, which keeps rendering it.
     expect(tSpy.mock.calls.length).toBeGreaterThan(renders)
     expect(float.style.right).toBe('144px')
   })
@@ -1653,8 +1507,6 @@ describe('PetSprite roaming (issue #17)', () => {
     now = 1_000
     act(() => { frame.fire() })
     expect(float.style.right).toBe('84px')
-    // A host poll re-renders the sprite mid-walk; the walked spot rides a ref,
-    // so the sprite must not snap back to its saved position.
     first.rerender(<PetSprite {...petProps({ definition, display, bus })} />)
     expect(float.style.right).toBe('84px')
   })
@@ -1670,7 +1522,6 @@ describe('PetSprite roaming (issue #17)', () => {
     bus.walk?.('left', 120, 60)
     now = 1_000
     act(() => { frame.fire() })
-    // Grab the pet where it actually is, not where the walk started.
     fireEvent.pointerDown(sprite, { clientX: 100, clientY: 100 })
     fireEvent.pointerUp(sprite)
     expect(onDragEnd).toHaveBeenCalledWith(84, 20)

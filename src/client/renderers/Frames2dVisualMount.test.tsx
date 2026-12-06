@@ -1,11 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Frames2dVisualMount registration contract: the mount consumes the base idle
- * the gameplay HUD latches on the bus. That covers a renderer which mounts
- * after the HUD restored a skin from the host snapshot, and one that remounts
- * later (hidden/summoned, StrictMode double mount) — the pet must repaint the
- * selected skin instead of snapping back to the default look.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import type { PetDefinition } from '../../registry.ts'

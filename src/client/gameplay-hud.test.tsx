@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
-/**
- * GameplayHud behavior tests: menu pages, touch taps through the bus, the
- * idle director, the work/sleep loops and shop purchases — all with a mock
- * verb API and fake timers so every roll is deterministic.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-// The npm SDK's client half is a closure-factory bundle for the GUI's
-// __ModuleLoader__ (not importable under vitest); provide the defineStore
-// the pet store needs (same fake-store pattern as PetDockEntry.test.tsx).
 vi.mock('@deepseek-ai/dsh-client-store', () => ({
   defineStore: (spec: {
     init: () => unknown
@@ -21,8 +13,6 @@ vi.mock('@deepseek-ai/dsh-client-store', () => ({
       for (const [name, fn] of Object.entries(spec.actions)) {
         actions[name] = (...args: unknown[]) => {
           fn(value as never, ...(args as never[]))
-          // Re-identity the root so useSyncExternalStore actually re-renders
-          // (the real engine store produces a fresh state per action).
           value = { ...(value as Record<string, unknown>) }
           for (const listener of listeners) listener()
         }
@@ -167,12 +157,9 @@ describe('GameplayHud', () => {
 
   it('user sees the pet roam on its interval and hold the walk track', () => {
     // Given a pet whose roam always fires; when the roam interval elapses; then
-    // the bus walk runs, the walk track is held, then released.
     const definition = petDefinition()
     definition.gameplay = {
       ...definition.gameplay,
-      // Park the director far away so this test isolates the roam roll (an act
-      // firing on the same tick owns the visual and skips the roam).
       idleDirector: { intervalMs: 60_000, maxMiss: 2, idleWeight: 0, acts: [{ track: 'eat', weight: 1 }] },
       roam: { state: 'happy', intervalMs: 5000, probability: 1, distanceMin: 100, distanceMax: 100, speed: 100 },
     }
@@ -186,11 +173,8 @@ describe('GameplayHud', () => {
     expect(first[1]).toBe(100)
     expect(first[2]).toBe(100)
     expect(h.setTrack).toHaveBeenCalledWith('happy')
-    // The hold is exactly the travel time (100 px at 100 px/s), then released.
     act(() => { vi.advanceTimersByTime(1000) })
     expect(h.setTrack).toHaveBeenLastCalledWith(undefined)
-    // A pet with no room to move does not hold the walk art at all (the
-    // idle director's own setTrack calls are ignored here).
     walk.mockReturnValue(0)
     act(() => { vi.advanceTimersByTime(5000) })
     expect(walk).toHaveBeenCalledTimes(2)
@@ -199,7 +183,6 @@ describe('GameplayHud', () => {
 
   it('user sees the pet roam outside the idle phase too', () => {
     // Given the agent is mid-tool-call; when the roam interval elapses; then the
-    // pet still wanders (only the director's acts are idle-gated).
     const definition = petDefinition()
     definition.gameplay = {
       ...definition.gameplay,
@@ -207,8 +190,6 @@ describe('GameplayHud', () => {
       roam: { state: 'happy', intervalMs: 5000, probability: 1, distanceMin: 100, distanceMax: 100, speed: 100 },
     }
     const h = harness(gameplayView(), definition)
-    // The agent is mid-tool-call: the pet still wanders (only the director's
-    // acts are idle-gated).
     h.store.actions.setSnapshot(snapshot(gameplayView(), undefined, 'tool'))
     const walk = vi.fn((_direction: string, _distance: number, _speed: number) => 100)
     h.bus.walk = walk
@@ -220,7 +201,6 @@ describe('GameplayHud', () => {
 
   it('user switching to sleep keeps the sleep track when a walk ends', () => {
     // Given a walk holds the walk track; when the user enters sleep mid-walk;
-    // then the finished walk must not release the sleep owner's track.
     const definition = petDefinition()
     definition.gameplay = {
       ...definition.gameplay,
@@ -229,20 +209,16 @@ describe('GameplayHud', () => {
     }
     const h = harness(gameplayView(), definition)
     h.bus.walk = vi.fn((_direction: string, _distance: number, _speed: number) => 100)
-    // The staggered first roam tick starts a 1 s walk and holds the track.
     act(() => { vi.advanceTimersByTime(2500) })
     expect(h.setTrack).toHaveBeenCalledWith('happy')
-    // The user enters sleep mid-walk: the mode loop takes the slot.
     act(() => { h.store.actions.setSnapshot(snapshot(gameplayView({ mode: 'sleep' }))) })
     expect(h.setTrack).toHaveBeenLastCalledWith('sleep')
-    // The walk's hold window elapses: it must not clear the sleep track.
     act(() => { vi.advanceTimersByTime(3000) })
     expect(h.setTrack).toHaveBeenLastCalledWith('sleep')
   })
 
   it('user cannot see the roam cut into an idle-director act', () => {
     // Given an act that owns the visual; when the roam's staggered tick lands;
-    // then the walk is skipped.
     const definition = petDefinition()
     definition.frames2d!.tracks.eat!.durations = [60_000]
     definition.gameplay = {
@@ -253,10 +229,8 @@ describe('GameplayHud', () => {
     const h = harness(gameplayView(), definition)
     const walk = vi.fn((_direction: string, _distance: number, _speed: number) => 100)
     h.bus.walk = walk
-    // 2 s: the director fires its act, which owns the visual for its duration.
     act(() => { vi.advanceTimersByTime(2000) })
     expect(h.setTrack).toHaveBeenCalledWith('eat')
-    // 3 s: the roam's staggered first tick lands, but the act still owns the pet.
     act(() => { vi.advanceTimersByTime(1000) })
     expect(walk).not.toHaveBeenCalled()
   })
@@ -271,15 +245,11 @@ describe('GameplayHud', () => {
     expect(screen.getByText('Bread')).toBeDefined()
     fireEvent.click(screen.getByText('返回'))
     expect(screen.getByText('打工')).toBeDefined()
-    // The wallet page is gone: no wallet action anywhere in the card.
     expect(screen.queryByText('钱包')).toBeNull()
   })
 
 
   it('opens the card beside the pet, on the right when the space allows', () => {
-    // The parent float box (160x160) sits away from the viewport edges, so
-    // the right side fits the measured card width and the card anchors to
-    // the sprite's right edge, clamped to the sprite height.
     const rect = (w: number, h: number, x: number, y: number): DOMRect => ({
       top: y, right: x + w, bottom: y + h, left: x, width: w, height: h, x, y, toJSON: () => ({}) } as DOMRect)
     vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1280)
@@ -291,8 +261,6 @@ describe('GameplayHud', () => {
     const h = harness()
     act(() => { h.bus.openCard?.() })
     const card = document.querySelector('[data-page]') as HTMLElement
-    // Right side: sprite width + 8px gap; vertically centered (up by half
-    // the sprite height); clamped to the sprite height (scrolls inside).
     expect(card.style.transform).toContain('translate(168px, -80px)')
     expect(card.style.maxHeight).toBe('160px')
   })
@@ -309,8 +277,6 @@ describe('GameplayHud', () => {
     const h = harness()
     act(() => { h.bus.openCard?.() })
     const card = document.querySelector('[data-page]') as HTMLElement
-    // Only 40px remain to the right of the pet: the card opens to the left
-    // of the sprite (measured card width + 8px gap).
     expect(card.style.transform).toContain('translate(-248px, -80px)')
   })
 
@@ -318,10 +284,8 @@ describe('GameplayHud', () => {
     const h = harness()
     act(() => { h.bus.openCard?.() })
     expect(screen.getByText('饱食')).toBeDefined()
-    // A no-argument call toggles (the panel 玩法 button is a toggle).
     act(() => { h.bus.openCard?.() })
     expect(screen.queryByText('饱食')).toBeNull()
-    // An explicit boolean pins the state; the card close button still works.
     act(() => { h.bus.openCard?.(true) })
     expect(screen.getByText('饱食')).toBeDefined()
     fireEvent.click(screen.getByLabelText('返回'))
@@ -338,12 +302,10 @@ describe('GameplayHud', () => {
     expect(h.setTrack).toHaveBeenCalledWith('happy')
     expect(h.store.getSnapshot().feedback?.text).toBe('happy!')
     expect(h.store.getSnapshot().snapshot?.gameplay?.stats.affection).toBe(105)
-    // The hold releases after stateMs.
     await act(async () => {
       vi.advanceTimersByTime(3100)
     })
     expect(h.setTrack).toHaveBeenCalledWith(undefined)
-    // A tap during the hold is the plain-click boost (no zone argument).
     await act(async () => {
       h.bus.tap!(0.5, 0.3)
       h.bus.tap!(0.5, 0.3)
@@ -351,7 +313,6 @@ describe('GameplayHud', () => {
     await act(async () => {
       vi.advanceTimersByTime(100)
     })
-    // Second tap landed inside the lock window? First tap re-locked; third is the boost.
     const calls = h.api.touch.mock.calls.map(args => args[0])
     expect(calls[0]).toBe('head')
   })
@@ -371,9 +332,6 @@ describe('GameplayHud', () => {
   })
 
   it('skin taps never fall through to the default touch zones', async () => {
-    // A skinned pet whose skin has no click actions: taps must resolve to
-    // the plain click boost (touch() without a zone) instead of playing the
-    // default pet's touch reactions (safety: skin ≠ default gameplay).
     const def = petDefinition()
     def.frames2d!.skins = [
       { id: 'lanhainishang', label: '蓝海霓裳', idleTrack: 'lanhainishang-idle' },
@@ -388,16 +346,14 @@ describe('GameplayHud', () => {
     const setTrack = vi.fn()
     const bus: GameplayBus = { setTrack }
     render(<GameplayHud definition={def} store={store} api={api} bus={bus} drag={createDragStream()} t={t} />)
-    // Select the skin through the menu card so skinIdRef is active.
     await act(async () => {
       bus.openCard?.()
     })
     fireEvent.click(screen.getByText('皮肤'))
     fireEvent.click(screen.getByText('蓝海霓裳'))
     await act(async () => {
-      bus.tap!(0.5, 0.3) // head zone → default would be the 'happy' state
+      bus.tap!(0.5, 0.3)
     })
-    // No zone verb, no default track: the tap is a plain boost only.
     expect(api.touch).toHaveBeenCalledWith()
     expect(api.touch).not.toHaveBeenCalledWith('head')
     expect(setTrack).not.toHaveBeenCalledWith('happy')
@@ -426,7 +382,6 @@ describe('GameplayHud', () => {
     })
     fireEvent.click(screen.getByText('皮肤'))
     fireEvent.click(screen.getByText('蓝海霓裳'))
-    // Force a hit (roll < 0.3).
     vi.spyOn(Math, 'random').mockReturnValue(0.1)
     await act(async () => {
       bus.tap!(0.5, 0.3)
@@ -437,8 +392,6 @@ describe('GameplayHud', () => {
   })
 
   it('restores the host-persisted skin and pushes its idle track on mount', () => {
-    // Reload / client restart: the state view carries the last choice, so the
-    // renderer repaints the selected skin without any interaction.
     const def = petDefinition()
     def.frames2d!.skins = [
       { id: 'lanhainishang', label: '蓝海霓裳', idleTrack: 'lanhainishang-idle' },
@@ -451,9 +404,7 @@ describe('GameplayHud', () => {
     const bus: GameplayBus = { setTrack: vi.fn(), setIdleTrack }
     render(<GameplayHud definition={def} store={store} api={api} bus={bus} drag={createDragStream()} t={t} />)
     expect(setIdleTrack).toHaveBeenLastCalledWith('lanhainishang-idle')
-    // Latched on the bus too, so a later (re)mount re-applies it.
     expect(bus.idleTrack).toBe('lanhainishang-idle')
-    // Restoring is read-only: mounting never writes the choice back.
     expect(setSkin).not.toHaveBeenCalled()
   })
 
@@ -521,13 +472,10 @@ describe('GameplayHud', () => {
     fireEvent.click(screen.getByText('皮肤'))
     await act(async () => {
       fireEvent.click(screen.getByText('蓝海霓裳'))
-      // The rejected write settles on a later microtask; flush it so the
-      // rollback render reaches the bus before the assertion.
       await Promise.resolve()
       await Promise.resolve()
     })
     expect(setSkin).toHaveBeenCalledWith('lanhainishang')
-    // The rejected optimistic swap rolls back to what the host still serves.
     expect(setIdleTrack).toHaveBeenLastCalledWith(undefined)
   })
 
@@ -537,9 +485,6 @@ describe('GameplayHud', () => {
       vi.advanceTimersByTime(5000)
     })
     expect(h.setTrack).toHaveBeenCalledWith('eat')
-    // Ambient acts are not phase-gated: while the agent works (thinking/tool)
-    // the roll still fires, otherwise she would only ever act when nobody is
-    // busy -- the idle phase is rare while an active session is running.
     h.setTrack.mockClear()
     const busy = snapshot(gameplayView())
     busy.phase = 'thinking'
@@ -560,18 +505,14 @@ describe('GameplayHud', () => {
     })
     expect(h.api.workTick).toHaveBeenCalled()
     expect(h.setTrack).toHaveBeenCalledWith('success')
-    // Result hold (1300ms) then back to the work loop track.
     await act(async () => {
       vi.advanceTimersByTime(1400)
     })
     expect(h.setTrack).toHaveBeenLastCalledWith('work')
-    // The tick view lands in the store (treats ride the panel ledger, not the view).
     expect(h.store.getSnapshot().snapshot?.gameplay?.mode).toBe('work')
   })
 
   it('drops a late work adjudication once the mode has been left', async () => {
-    // #1495: the tick RPC can still be in flight when the user exits work mode;
-    // its result must not write the work view back or play the result track.
     const h = harness(gameplayView({ mode: 'work' }))
     let resolveTick: ((result: PetGameplayVerbResult) => void) | undefined
     h.api.workTick.mockImplementationOnce(() => new Promise<PetGameplayVerbResult>((resolve) => { resolveTick = resolve }))
@@ -591,15 +532,12 @@ describe('GameplayHud', () => {
   })
 
   it('drives the skin work loop and its skin result animation on the shared 10s rule', async () => {
-    // A skin supplies its own work / result art, but the adjudication rule
-    // (10s tick, 50% roll, result hold) stays the pet-level gameplay.work rule.
     const def = petDefinition()
     def.frames2d!.tracks['skin-work'] = { frames: ['/pet/miku/skin-work_1.webp'], durations: [200], loop: true }
     def.frames2d!.tracks['skin-success'] = { frames: ['/pet/miku/skin-ok_1.webp'], durations: [200], loop: false, fallback: 'skin-work' }
     def.frames2d!.skins = [
       {
         id: 'skin', label: 'Skin', idleTrack: 'idle',
-        // The override key is the manifest's successState ('success' in this fixture).
         gameplayTracks: { work: 'skin-work', success: 'skin-success' },
       },
     ]
@@ -613,23 +551,19 @@ describe('GameplayHud', () => {
       buy: vi.fn(), setSkin: vi.fn(async () => ({ ok: true })),
     } as unknown as Harness['api']
     render(<GameplayHud definition={def} store={store} api={api} bus={bus} drag={createDragStream()} t={t} />)
-    // The mode hold uses the skin's own work loop, not the manifest track.
     expect(setTrack).toHaveBeenCalledWith('skin-work')
     await act(async () => {
       vi.advanceTimersByTime(10_000)
     })
-    // One adjudication per 10s window, then the skin's own result animation.
     expect(api.workTick).toHaveBeenCalledTimes(1)
     expect(setTrack).toHaveBeenCalledWith('skin-success')
     await act(async () => {
       vi.advanceTimersByTime(1300)
     })
-    // The result holds for resultMs, then the skin work loop resumes ...
     expect(setTrack).toHaveBeenLastCalledWith('skin-work')
     await act(async () => {
       vi.advanceTimersByTime(10_000)
     })
-    // ... and the next 10s round adjudicates again.
     expect(api.workTick).toHaveBeenCalledTimes(2)
   })
 

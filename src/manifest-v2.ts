@@ -1,145 +1,65 @@
-/**
- * Pet manifest v2 — parsing, fail-closed validation, and the v1 compat read
- * (issue #623, milestone M1/M2). This module is the single entry point every
- * manifest parse flows through: manifests without 'petManifestVersion' are
- * compat-read as v1 sprite2d pets (with a migration hint diagnostic), v2
- * manifests are validated fail-closed (unknown top-level keys, unknown
- * renderer kinds, missing conditional blocks and unsafe paths all reject the
- * manifest with human-readable diagnostics).
- *
- * Discipline split: STRUCTURE is fail-closed (types, key sets, paths,
- * required fields); CONTENT stays warn-and-drop (a bad sequence entry drops
- * the entry, never the pet) — matching the registry's long-standing
- * never-throw philosophy. Deep normalization of sequences/remarks stays with
- * the registry's existing normalizers; this module only gates structure.
- *
- * The JSON Schema twin lives at contracts/pet-manifest-v2.schema.json for
- * documentation, the CLI, and external tooling; the hand-rolled validator
- * here is authoritative (the repository ships no schema-validator runtime).
- *
- * This file is imported directly by scripts/ (dsh-pet-migrate-v2) under
- * node's strip-only TypeScript mode: keep it erasable-syntax-only (no
- * parameter properties, enums, or namespaces).
- * @module @linxin666/dsh-pet/manifest-v2
- */
 
 import { isAbsolute } from 'node:path'
 import type { ActivityPhase, PetAnimation } from './state.ts'
 import { parseGameplayManifest, type PetGameplayManifest } from './gameplay.ts'
 
-/** Schema version this module validates. */
 export const PET_MANIFEST_V2 = 2 as const
 
-/** Renderer kinds the pet center knows how to dispatch (M1 §2). */
 export const PET_RENDERER_KINDS = ['sprite2d', 'live2d', 'frames2d'] as const
 export type PetRendererKind = (typeof PET_RENDERER_KINDS)[number]
 
-/** The seven ActivityPhase semantics (pet-center owned; M1 §1). */
 export const PET_ACTIVITY_PHASES: readonly ActivityPhase[] = [
   'idle', 'waiting', 'thinking', 'tool', 'review', 'done', 'failed',
 ]
 
-/** sprite2d renderer block (v2 nested shape of the v1 atlas contract). */
 export interface PetManifestSprite2d {
-  /** Atlas path relative to the manifest directory (safe segments only). */
   spritesheetPath: string
-  /** Atlas cell size in px; defaults resolved by the registry. */
   cell?: { width?: number; height?: number }
-  /** Columns per row; defaults to 8. */
   columns?: number
-  /** Total atlas rows (9 classic; 11 for v2 look-row atlases). */
   atlasRows?: number
-  /** Per-row used frame counts. */
   frames?: number[]
-  /** Per-track rhythm overrides (durations/loop/fallback), v1 shape. */
   tracks?: Record<string, unknown>
 }
 
-/** live2d renderer block (Cubism Core is always user-supplied; M1 §0). */
 export interface PetManifestLive2d {
-  /** Path of the .model3.json relative to the manifest directory. */
   model: string
-  /** Model scale, (0, 10]; defaults to 1. */
   scale?: number
-  /** Model offset in canvas space. */
   translate?: { x?: number; y?: number }
-  /** ActivityPhase -> motion group name; idle is required, unmapped phases fall back to idle. */
   motions: Partial<Record<ActivityPhase, string>> & { idle: string }
-  /** Optional ActivityPhase -> expression name layered over the motion. */
   expressions?: Partial<Record<ActivityPhase, string>>
-  /** Hit area names triggering pet.interact; defaults to every model HitArea. */
   hitAreas?: string[]
-  /** Whisper-paced lip sync (post-M3). */
   lipSync?: boolean
 }
 
-/** One frames2d track: an ordered frame sequence plus its rhythm. */
 export interface PetManifestFrames2dTrack {
-  /** Explicit ordered frame file names inside <dir>/<track>/; omitted means "list the directory". */
   frames?: string[]
-  /** Per-frame durations in ms, same length as frames; wins over filename-encoded ms. */
   frameMs?: number[]
-  /** Loop the track (default true); false stops on the last frame, then enters fallback. */
   loop?: boolean
-  /** Track entered when a non-loop track ends (default 'idle'). */
   fallback?: string
 }
 
-/**
- * frames2d renderer block: free-form named frame-sequence tracks laid out as
- * <dir>/<track>/<frame>.webp, with phase-direct state selection (the live2d
- * motions precedent). Frame durations resolve frameMs[i] > filename-encoded
- * <base>_<index>_<ms> suffix > defaultFrameMs.
- */
 export interface PetManifestFrames2d {
-  /** Frame root directory relative to the manifest directory (default '.'). */
   dir?: string
-  /** Default per-frame duration in ms (default 200). */
   defaultFrameMs?: number
-  /** Named tracks (1..64, kebab ids). */
   tracks: Record<string, PetManifestFrames2dTrack>
-  /** ActivityPhase -> track name; idle is required, unmapped phases fall back to it. */
   phases: Partial<Record<ActivityPhase, string>> & { idle: string }
-  /**
-   * Optional selectable skins: a skin swaps the base idle target (the idle
-   * phase, unmapped phases, and every fallback back to idle) to its own
-   * looping idle track. Gameplay tracks (shy/work/sleep...) are not replaced.
-   */
   skins?: PetManifestSkin[]
 }
 
-/** One selectable frames2d skin. */
 export interface PetManifestSkin {
   id: string
   label: string
-  /** A declared, looping track that becomes the base idle while selected. */
   idleTrack: string
-  /**
-   * Optional click-triggered actions exclusive to this skin: while the skin
-   * is selected, a tap rolls each action by probability (in order) and plays
-   * its track once if hit. Misses fall through to the regular touch zones.
-   */
   clickActions?: PetManifestSkinClickAction[]
-  /**
-   * Optional gameplay-track overrides: gameplay state name (e.g. 'sleep' or
-   * 'work') -> a declared track the skin swaps in while selected. Lets a skin
-   * restyle a gameplay loop (e.g. its own sleep animation) without touching
-   * the default pet's tracks.
-   */
   gameplayTracks?: Record<string, string>
 }
 
-/** One probability-rolled tap action a skin may declare. */
 export interface PetManifestSkinClickAction {
-  /** A declared track played once on hit (usually non-looping). */
   track: string
-  /** Hit probability for this action (0..1). */
   probability: number
-  /** Optional lines spoken when the action fires. */
   phrases?: string[]
 }
 
-/** Normalized v2 manifest the registry consumes. */
 export interface PetManifestV2 {
   petManifestVersion: typeof PET_MANIFEST_V2
   id: string
@@ -147,27 +67,22 @@ export interface PetManifestV2 {
   description?: string
   version?: string
   author?: string
-  /** Required by v2; v1 compat reads may lack it (warning, not rejection). */
   license?: string
   homepage?: string
   renderer: PetRendererKind
   sprite2d?: PetManifestSprite2d
   live2d?: PetManifestLive2d
   frames2d?: PetManifestFrames2d
-  /** Optional gameplay layer (frames2d pets only); fail-closed structure. */
   gameplay?: PetGameplayManifest
   sequences?: Partial<Record<ActivityPhase, PetAnimation[]>>
-  /** Pass-through for the registry's remarks normalizer (v1 shape). */
   remarks?: unknown
 }
 
-/** One structured diagnostic emitted while parsing a manifest. */
 export interface PetManifestDiagnostic {
   level: 'error' | 'warning'
   message: string
 }
 
-/** Parse outcome: a usable manifest plus diagnostics, or rejection. */
 export type PetManifestParse =
   | { ok: true; manifest: PetManifestV2; migrated: 'v1-compat' | undefined; diagnostics: PetManifestDiagnostic[] }
   | { ok: false; diagnostics: PetManifestDiagnostic[] }
@@ -175,40 +90,23 @@ export type PetManifestParse =
 const PET_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/
-/**
- * Field allow-lists mirroring contracts/pet-manifest-v2.schema.json. Exported
- * so the drift test can lock the schema file and this validator together;
- * the CLI reuses parsePetManifest instead of these.
- */
 export const KNOWN_TOP_LEVEL = new Set([
   '$schema', 'petManifestVersion', 'id', 'displayName', 'description', 'version',
   'author', 'license', 'homepage', 'renderer', 'sprite2d', 'live2d', 'frames2d', 'sequences', 'remarks',
   'gameplay',
 ])
-/** sprite2d block field allow-list (drift-locked to the schema file). */
 export const KNOWN_SPRITE2D = new Set(['spritesheetPath', 'cell', 'columns', 'atlasRows', 'frames', 'tracks'])
-/** live2d block field allow-list (drift-locked to the schema file). */
 export const KNOWN_LIVE2D = new Set(['model', 'scale', 'translate', 'motions', 'expressions', 'hitAreas', 'lipSync'])
-/** frames2d block field allow-list (drift-locked to the schema file). */
 export const KNOWN_FRAMES2D = new Set(['dir', 'defaultFrameMs', 'tracks', 'phases', 'skins'])
-/** frames2d track field allow-list (drift-locked to the schema file). */
 export const KNOWN_FRAMES2D_TRACK = new Set(['frames', 'frameMs', 'loop', 'fallback'])
-/** frames2d skin entry field allow-list (drift-locked to the schema file). */
 export const KNOWN_SKIN = new Set(['id', 'label', 'idleTrack', 'clickActions', 'gameplayTracks'])
-/** frames2d skin click-action field allow-list (drift-locked to the schema file). */
 export const KNOWN_SKIN_CLICK = new Set(['track', 'probability', 'phrases'])
-/** Max selectable skins a frames2d manifest may declare. */
 export const FRAMES2D_MAX_SKINS = 16
-/** Max click actions one skin may declare. */
 export const FRAMES2D_MAX_SKIN_CLICKS = 8
-/** Max gameplay-state overrides one skin may declare. */
 export const FRAMES2D_MAX_SKIN_GAMEPLAY = 8
-/** Max spoken lines one skin click action may declare. */
 const SKIN_CLICK_MAX_PHRASES = 5
-/** Max length of one spoken line. */
 const SKIN_CLICK_PHRASE_MAX_LENGTH = 120
 
-/** Validate a skin click action's optional phrase pool (same spirit as gameplay phrases). */
 function parseSkinPhrases(raw: unknown, field: string, diag: Diagnostics): string[] | undefined {
   if (raw === undefined) return undefined
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > SKIN_CLICK_MAX_PHRASES
@@ -237,10 +135,6 @@ function unknownKeys(source: Record<string, unknown>, known: Set<string>): strin
   return Object.keys(source).filter(key => !known.has(key))
 }
 
-/**
- * Validate a manifest-relative asset path: no absolute paths, no backslashes,
- * no traversal, plain safe segments only. Returns the normalized path.
- */
 export function safeManifestPath(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || raw.trim() === '') return undefined
   const value = raw.trim()
@@ -264,7 +158,6 @@ function parseStringBlock(record: Record<string, unknown>, key: string, diag: Di
   return value.trim()
 }
 
-/** Validate the phase-keyed string map shape shared by motions/expressions. */
 function parsePhaseStringMap(
   raw: unknown, field: string, diag: Diagnostics,
 ): Partial<Record<ActivityPhase, string>> | undefined {
@@ -288,7 +181,6 @@ function parsePhaseStringMap(
   return result
 }
 
-/** Structural gate for sequences: content stays warn-and-drop (registry's job). */
 function parseSequences(
   raw: unknown, diag: Diagnostics,
 ): Partial<Record<ActivityPhase, PetAnimation[]>> | undefined {
@@ -401,12 +293,10 @@ const FRAMES2D_MIN_FRAME_MS = 16
 const FRAMES2D_MAX_FRAME_MS = 5_000
 const FRAMES2D_IMAGE_EXTENSIONS = new Set(['.webp', '.png', '.gif', '.jpg', '.jpeg'])
 
-/** Validate one frames2d track name (kebab id, at most 32 chars). */
 function validTrackName(name: string): boolean {
   return name.length <= 32 && FRAMES2D_TRACK_NAME.test(name)
 }
 
-/** A frames2d frame entry is a single image file name inside the track directory. */
 function safeFrameName(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || raw.trim() === '') return undefined
   const value = raw.trim()
@@ -503,7 +393,6 @@ function parseFrames2dBlock(raw: unknown, diag: Diagnostics): PetManifestFrames2
   else if (phases !== undefined && phases.idle === undefined) diag.error('frames2d.phases.idle is required (unmapped phases fall back to it)')
   const phasesValid = phases !== undefined && phases.idle !== undefined
   if (phasesValid) block.phases = phases as PetManifestFrames2d['phases']
-  // Dangling references (phases/fallback) are structure: fail closed.
   if (phasesValid) {
     for (const [phase, target] of Object.entries(block.phases)) {
       if (target !== undefined && tracks[target] === undefined) diag.error('frames2d.phases.' + phase + ' references unknown track ' + JSON.stringify(target))
@@ -514,8 +403,6 @@ function parseFrames2dBlock(raw: unknown, diag: Diagnostics): PetManifestFrames2
       diag.error('frames2d.tracks.' + name + '.fallback references unknown track ' + JSON.stringify(track.fallback))
     }
   }
-  // Optional skins: each selects a declared looping idle track as the base
-  // idle while active (id/label are UI-facing, idleTrack is structure).
   if (raw.skins !== undefined) {
     if (!Array.isArray(raw.skins) || raw.skins.length === 0 || raw.skins.length > FRAMES2D_MAX_SKINS) {
       diag.error('frames2d.skins must be an array of 1..' + FRAMES2D_MAX_SKINS + ' skins')
@@ -550,8 +437,6 @@ function parseFrames2dBlock(raw: unknown, diag: Diagnostics): PetManifestFrames2
           diag.error(field + '.idleTrack must name a declared frames2d track')
           continue
         }
-        // Optional click actions: each names a declared track and a hit
-        // probability; phrases reuse the gameplay phrase constraints.
         let clickActions: PetManifestSkinClickAction[] | undefined
         if (entry.clickActions !== undefined) {
           if (!Array.isArray(entry.clickActions) || entry.clickActions.length === 0 || entry.clickActions.length > FRAMES2D_MAX_SKIN_CLICKS) {
@@ -582,10 +467,6 @@ function parseFrames2dBlock(raw: unknown, diag: Diagnostics): PetManifestFrames2
             if (resolved.length > 0) clickActions = resolved
           }
         }
-        // Optional gameplay-track overrides: gameplay state name -> declared
-        // track swapped in while this skin is selected (e.g. a skin variant of
-        // the sleep loop). State names mirror gameplay blocks (sleep/work...);
-        // values must reference declared tracks.
         let gameplayTracks: Record<string, string> | undefined
         if (entry.gameplayTracks !== undefined) {
           if (!isRecord(entry.gameplayTracks)) {
@@ -620,7 +501,6 @@ function parseFrames2dBlock(raw: unknown, diag: Diagnostics): PetManifestFrames2
   return diag.hasErrors ? undefined : block
 }
 
-/** v1 compat read: map the legacy flat manifest onto the v2 sprite2d shape. */
 function compatV1(source: Record<string, unknown>, diag: Diagnostics): PetManifestV2 | undefined {
   const id = parseStringBlock(source, 'id', diag, true)
   if (id !== undefined && !PET_ID_PATTERN.test(id)) {
@@ -642,7 +522,6 @@ function compatV1(source: Record<string, unknown>, diag: Diagnostics): PetManife
   if (typeof source.columns === 'number') sprite2d.columns = source.columns
   if (Array.isArray(source.frames)) sprite2d.frames = source.frames as number[]
   if (isRecord(source.tracks)) sprite2d.tracks = source.tracks
-  // v2 spritesheet atlases (spriteVersionNumber 2) carry 11 rows: 9 + 2 look rows.
   if (source.spriteVersionNumber === 2) sprite2d.atlasRows = 11
   const manifest: PetManifestV2 = {
     petManifestVersion: PET_MANIFEST_V2,
@@ -659,7 +538,6 @@ function compatV1(source: Record<string, unknown>, diag: Diagnostics): PetManife
   return diag.hasErrors ? undefined : manifest
 }
 
-/** Strict v2 validation (fail-closed on structure). */
 function parseV2(source: Record<string, unknown>, diag: Diagnostics): PetManifestV2 | undefined {
   const extra = unknownKeys(source, KNOWN_TOP_LEVEL)
   if (extra.length > 0) diag.error('unknown top-level field(s) ' + extra.map(k => JSON.stringify(k)).join(', '))
@@ -734,13 +612,6 @@ function parseV2(source: Record<string, unknown>, diag: Diagnostics): PetManifes
   return diag.hasErrors ? undefined : manifest
 }
 
-/**
- * Parse one pet manifest: v1 (no petManifestVersion) is compat-read as a
- * sprite2d pet with a migration hint; v2 is validated fail-closed. The parse
- * never throws — every failure comes back as structured diagnostics.
- * @param raw - the parsed pet.json value.
- * @param sourceLabel - human-readable origin for diagnostics (dir or file).
- */
 export function parsePetManifest(raw: unknown, sourceLabel: string): PetManifestParse {
   const diag = new Diagnostics(sourceLabel)
   if (!isRecord(raw)) {

@@ -27,11 +27,6 @@ describe('pet bubble typography (#1549)', () => {
 
 describe('pet floating surfaces (issue #17)', () => {
   it('keeps backdrop-filter off every surface that rides the sprite', () => {
-    // A blurred fixed layer makes the region behind it re-composite whenever
-    // the sprite animates or roams, and the blur runs on the CPU path under
-    // software compositing and power saving. Both the status bubble and the
-    // hover panel are 90%+ opaque, so the filter was invisible work. Comments
-    // are stripped first: the rules explain WHY the filter is gone.
     const declared = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(declared).not.toContain('backdrop-filter')
   })
@@ -53,10 +48,6 @@ describe('pet hover panel css', () => {
 
   it('keeps the whisper on the shared bubble glass for a unified palette', () => {
     const whisper = css.match(/\.bubbleWhisper\s*\{([^}]*)\}/)?.[1] ?? ''
-    // Unified palette: the whisper inherits background/border/shadow/color
-    // from .bubble/.bubbleStatus, so a whispering bubble and a status bubble
-    // stacked side by side share the same DeepSeek-blue glass; only the mood
-    // (quotes, letter-spacing, entrance) is overridden.
     expect(whisper).not.toContain('background')
     expect(whisper).not.toContain('border')
     expect(whisper).not.toContain('box-shadow')
@@ -66,7 +57,6 @@ describe('pet hover panel css', () => {
     expect(whisper).not.toContain('pointer-events')
     expect(whisper).not.toContain('position:')
     expect(css).toContain('@keyframes pet-whisper-in')
-    // The mood overrides must be declared after .bubbleStatus to win the cascade.
     expect(css.indexOf('.bubbleWhisper {')).toBeGreaterThan(css.indexOf('.bubbleStatus {'))
   })
 

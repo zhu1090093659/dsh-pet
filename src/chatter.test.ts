@@ -1,9 +1,3 @@
-/**
- * Chatter unit tests: the status voice (scene-stable lines, cadence rotation,
- * per-tool families, argument hints) and the murmur engine (keyword moods,
- * cooldown, output-volume budget). Everything is deterministic round-robin,
- * so exact lines are asserted.
- */
 import { describe, expect, it } from 'vitest'
 import {
   STATUS_POOLS,
@@ -20,7 +14,6 @@ import {
 
 describe('StatusVoice', () => {
   it('opens every scene with its legacy fixed line', () => {
-    // The first pool line is the wording the plugin has always shown.
     expect(STATUS_POOLS.prepare[0]).toBe('准备开始')
     expect(STATUS_POOLS.waiting[0]).toBe('等待模型响应')
     expect(STATUS_POOLS.thinking[0]).toBe('正在思考')
@@ -33,8 +26,6 @@ describe('StatusVoice', () => {
 
   it('keeps the line stable while a scene repeats within the rotation window', () => {
     const voice = new StatusVoice()
-    // Streamed chunks re-emit the same scene many times a second: the copy
-    // must not flicker per chunk.
     expect(voice.scene('thinking', 1000)).toBe('正在思考')
     expect(voice.scene('thinking', 2000)).toBe('正在思考')
     expect(voice.scene('thinking', 4999)).toBe('正在思考')
@@ -57,10 +48,7 @@ describe('StatusVoice', () => {
   it('interpolates the tool name and argument hint into tool lines', () => {
     const voice = new StatusVoice()
     expect(voice.tool('bash', 'bash', 'npm test', 0)).toBe('正在使用 bash')
-    // Same family within the window: the pool line repeats but the CURRENT
-    // call's name/hint are interpolated, so copy never goes stale.
     expect(voice.tool('bash', 'bash', 'pnpm build', 100)).toBe('正在使用 bash')
-    // Past the cadence the shell family rotates to a hint-carrying line.
     const rotated = voice.tool('bash', 'bash', 'npm test', 5000)
     expect(rotated).toBe(TOOL_POOLS.shell[1]!.replace('{hint}', 'npm test'))
   })
@@ -157,11 +145,8 @@ describe('WhisperEngine', () => {
   it('paces category and outcome whispers against one shared clock', () => {
     const engine = new WhisperEngine()
     expect(engine.feed('writing', 0)).toBe(WHISPER_CATEGORY_POOLS.writing[0])
-    // An outcome right after a category reply must wait the outcome cooldown.
     expect(engine.result('done', 4999)).toBeUndefined()
     expect(engine.result('done', 5000)).toBe(WHISPER_RESULT_POOLS.done[0])
-    // After an outcome, the category must wait the full category cooldown
-    // measured from the outcome whisper (5000), so 14000 is the next slot.
     expect(engine.feed('thinking', 5001)).toBeUndefined()
     expect(engine.feed('thinking', 14000)).toBe(WHISPER_CATEGORY_POOLS.thinking[0])
   })
@@ -215,7 +200,6 @@ describe('voice-pack overrides (pet-center M4)', () => {
 
   it('falls back to the built-in pool when the override pool is empty', () => {
     const voice = new StatusVoice(PACK)
-    // PACK.thinking is an empty array: a scene line always renders.
     expect(voice.scene('thinking', 0)).toBe(STATUS_POOLS.thinking[0])
   })
 

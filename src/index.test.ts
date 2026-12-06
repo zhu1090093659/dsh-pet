@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Config, PET_FORM_DEFAULTS, petSettingsSection, type PetFormConfig } from './index.ts'
 
-/** Resolve one config as plain values: volatile fields resolve to live references. */
 function plain(config: ReturnType<typeof Config>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(config).map(([field, value]) => {
     const ref = value as { get?: () => unknown }
@@ -9,10 +8,8 @@ function plain(config: ReturnType<typeof Config>): Record<string, unknown> {
   }))
 }
 
-/** The write hook the Loader uses to commit a value into a live config reference. */
 const VOLATILE_WRITE = Symbol.for('cosmokit.volatile.write')
 
-/** Commit a value the way the Loader's volatile update does. */
 function commitLive(reference: unknown, value: unknown): void {
   const write = (reference as Record<symbol, ((next: unknown) => void) | undefined>)[VOLATILE_WRITE]
   if (write === undefined) throw new Error('the config field is not a live reference')
@@ -119,7 +116,6 @@ describe('petSettingsSection', () => {
     const section = petSettingsSection(resolved, 'whale-girl')
     // Then the running pet is told to render no built-in bubbles
     expect(section.statusBubbles).toBe('off')
-    // And the edit lands in the running activation, not only in the document
     commitLive(resolved.statusBubbles, 'off')
     expect(petSettingsSection(resolved, 'whale-girl').statusBubbles).toBe('off')
   })
@@ -141,13 +137,10 @@ describe('petSettingsSection', () => {
 })
 
 describe('petSettingsSection display persistence', () => {
-  /** The layout a user dragged the pet to, as its own pet.json holds it. */
   const dragged = { visible: true, size: 160, right: 1428, bottom: 167, bubbleScale: 1 }
 
   it('user keeps the dragged position when the profile never committed one', () => {
     // Given a pet.json holding the layout the pet was dragged to
-    // And a row config that never set the display fields, so they read back as
-    // the schema defaults (the bottom-right corner)
     // When the plugin starts and resolves its active settings
     const section = petSettingsSection(Config({}), 'ouo-neko', dragged)
     // Then the dragged layout stands instead of snapping back to those defaults

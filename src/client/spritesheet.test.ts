@@ -2,22 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { PetCell } from '../registry.ts'
 import { framePosition, scaledCellSize, trimTrack } from './spritesheet.ts'
 
-/** The built-in hatch-pet cell (192 x 208). */
 const CELL: PetCell = { width: 192, height: 208 }
 
-/** The whale-girl display: `display.size` 160 over a 208px-tall cell. */
 const SCALE = 160 / CELL.height
 
 describe('scaledCellSize (issue #17)', () => {
   it('rounds the scaled cell so a fractional sprite scale stays on whole pixels', () => {
-    // 192 * 160/208 = 147.69px and 208 * 160/208 = 160px before rounding.
     expect(scaledCellSize(CELL, SCALE)).toEqual({ width: 148, height: 160 })
   })
 
   it('agrees with the sprite box the component renders for the same scale', () => {
-    // The element is sized from the same helper, so a cell of the scaled atlas
-    // and the box that shows it are the same rectangle instead of drifting by
-    // a fraction of a pixel per frame.
     const scaled = scaledCellSize(CELL, SCALE)
     expect(Math.round(CELL.width * SCALE)).toBe(scaled.width)
     expect(Math.round(CELL.height * SCALE)).toBe(scaled.height)
@@ -35,7 +29,6 @@ describe('framePosition (issue #17)', () => {
       const pos = framePosition(CELL, 0, col, SCALE)
       expect(pos.x).toBe(-col * scaled.width)
       expect(Number.isInteger(pos.x)).toBe(true)
-      // Row 0 is the top of the atlas; the offset is -0, which is still whole.
       expect(Math.abs(pos.y)).toBe(0)
     }
   })
@@ -51,8 +44,6 @@ describe('framePosition (issue #17)', () => {
   })
 
   it('never returns a fractional offset at a scale that does not divide the cell', () => {
-    // 120/208 leaves 110.77px cells: the old formula returned -110.77px per
-    // column, which is what forced the compositor to resample the atlas.
     const scale = 120 / CELL.height
     const scaled = scaledCellSize(CELL, scale)
     expect(scaled).toEqual({ width: 111, height: 120 })

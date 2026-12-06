@@ -19,7 +19,6 @@ describe('PetLedger', () => {
     const ledger = new PetLedger(emptyPersist())
     const n = 1_000_000
     expect(ledger.rewardTurn('s1', 3, n)).toBe(true)
-    // A duplicate delivery of the same turn must not double count.
     expect(ledger.rewardTurn('s1', 3, n + 1)).toBe(false)
     expect(ledger.snapshot.affinity.turns).toBe(1)
   })
@@ -29,10 +28,7 @@ describe('PetLedger', () => {
     const n = 1_000_000
     ledger.rewardTurn('s1', 1, n)
     expect(ledger.snapshot.affinity.turns).toBe(1)
-    // The disposed-session eviction drops only the per-session bookkeeping.
     ledger.forgetSession('s1')
-    // The same turn number is now treated as fresh: a same-turn retry on a
-    // new session lifecycle re-awards rather than being deduplicated.
     expect(ledger.rewardTurn('s1', 1, n + 1)).toBe(true)
     expect(ledger.snapshot.affinity.turns).toBe(2)
   })
@@ -54,7 +50,6 @@ describe('PetLedger', () => {
     expect(ledger.affinityView(1_000_000).rankEn).toBe('Little Coal Ball')
     expect(ledger.snapshot.affinity.points).toBe(0)
 
-    // Re-seating on a pet switch swaps the ladder without a ledger write.
     ledger.setRankLadder([{ min: 0, name: '新名字' }])
     expect(ledger.affinityView(1_000_000).rank).toBe('新名字')
     expect(ledger.affinityView(1_000_000).rankEn).toBeUndefined()
@@ -66,10 +61,8 @@ describe('PetLedger', () => {
     const ledger = new PetLedger(emptyPersist())
     expect(ledger.grantTreats(3)).toBe(true)
     expect(ledger.snapshot.treats.treats).toBe(3)
-    // 3 + 19 exceeds the cap: the grant lands capped and counts as changed.
     expect(ledger.grantTreats(19)).toBe(true)
     expect(ledger.snapshot.treats.treats).toBe(defaultTreatConfig.maxTreats)
-    // Already at the cap: no change, no dirty write.
     expect(ledger.grantTreats(5)).toBe(false)
     expect(ledger.spendTreats(5)).toEqual({ ok: true })
     expect(ledger.snapshot.treats.treats).toBe(defaultTreatConfig.maxTreats - 5)
@@ -95,10 +88,7 @@ describe('PetLedger', () => {
     })
     const n = 1_000_000
     expect(ledger.interact('pet', n).reaction).toBe('第一句')
-    // Per-slot counters: the cooldown refusal still opens with the built-in
-    // legacy line, not the custom pool above.
     expect(ledger.interact('pet', n + 1).reaction).toBe('摸过头啦，让鲸鱼娘歇口气～')
-    // Feeding falls back to the built-in pool when the pet declares none.
     expect(ledger.interact('feed', n + 2).reaction).toBe('没有小鱼干了，多陪我工作一会儿吧～')
   })
 
@@ -147,7 +137,6 @@ describe('PetLedger', () => {
     ledger.setRemarks({ pet: ['新宠物台词'] })
     expect(ledger.interact('pet', 1_011_000).reaction).toBe('新宠物台词')
     ledger.setRemarks(undefined)
-    // Changing pools does not reset the persisted lifetime interaction count.
     expect(ledger.interact('pet', 1_022_000).reaction).toBe(BUILTIN_REMARKS.pet[2])
   })
 
@@ -157,8 +146,6 @@ describe('PetLedger', () => {
     expect(res.delta).toBe(0)
     expect(res.reaction).toContain('没有小鱼干')
     expect(ledger.snapshot.affinity.feeds).toBe(0)
-    // The empty-stock feed still marks dirty because the first settlement
-    // starts the time clock, mirroring the service-level behavior.
     expect(ledger.takeDirty()).toBe(true)
   })
 
@@ -169,10 +156,8 @@ describe('PetLedger', () => {
     expect(ledger.petSkin('jyn')).toBe('bingjing-gongzhu')
     expect(ledger.snapshot.skins).toEqual({ jyn: 'bingjing-gongzhu' })
     expect(ledger.takeDirty()).toBe(true)
-    // Same value again: nothing changed, so no extra persist.
     ledger.setPetSkin('jyn', 'bingjing-gongzhu')
     expect(ledger.takeDirty()).toBe(false)
-    // undefined clears the entry back to the pet's default look.
     ledger.setPetSkin('jyn', undefined)
     expect(ledger.petSkin('jyn')).toBeUndefined()
     expect(ledger.snapshot.skins).toEqual({})

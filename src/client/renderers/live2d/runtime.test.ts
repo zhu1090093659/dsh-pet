@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-/**
- * Live2D runtime loader tests (pet-center M3) — globals short-circuit, probe
- * injection success/failure, and the runtime-route URLs the host serves.
- */
 import { afterEach, describe, expect, it } from 'vitest'
 import { ensureCubismCore, ensureLive2dVendor, resetLive2dRuntime, type Live2dVendor } from './runtime.ts'
 
@@ -31,7 +27,6 @@ describe('ensureCubismCore', () => {
   })
   it('resolves false when the user has not installed the core', async () => {
     await expect(ensureCubismCore({ inject: () => Promise.reject(new Error('404')) })).resolves.toBe(false)
-    // Even a successful script load without the global means absence.
     await expect(ensureCubismCore({ inject: () => Promise.resolve() })).resolves.toBe(false)
   })
 })

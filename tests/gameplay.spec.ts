@@ -1,8 +1,3 @@
-/**
- * Gameplay verb routes + service integration (miku-pet generalization):
- * a frames2d pet with a gameplay block served over the real HTTP routes —
- * listing, state view, touch/mode/work-tick/buy verbs and persistence.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
@@ -198,7 +193,6 @@ describe('gameplay routes', () => {
     const broke = await post('/api/pet/gameplay/buy', { item: 'food1' }).then(res => res.json()) as VerbResult
     expect(broke.ok).toBe(false)
     expect(broke.error).toBe('insufficient-funds')
-    // Earn treats through the work loop (+1 per success, capped at 20).
     await post('/api/pet/gameplay/mode', { mode: 'work' })
     for (let i = 0; i < 80; i++) {
       const tick = await post('/api/pet/gameplay/work-tick').then(res => res.json()) as VerbResult
@@ -216,7 +210,6 @@ describe('gameplay routes', () => {
     const draw = await post('/api/pet/gameplay/buy', { item: 'lottery' }).then(res => res.json()) as VerbResult
     expect(draw.ok).toBe(true)
     expect(draw.prize).toEqual({ amount: 5, currency: 'treats' })
-    // Lottery cost 3, prize 5: capped back at the 20-stock cap.
     const afterDraw = (await fetch('http://127.0.0.1:' + port + '/api/pet/state').then(res => res.json()) as { treats: { stocked: number } }).treats.stocked
     expect(afterDraw).toBe(20)
   })
@@ -227,14 +220,12 @@ describe('gameplay routes', () => {
       treats?: { treats: number }
     }
     expect(persisted.gameplay?.miku).toBeDefined()
-    // Treats are the wallet-free currency: the gameplay currency record is empty.
     expect(persisted.gameplay?.miku.currencies).toEqual({})
     expect(persisted.treats?.treats).toBe(20)
   })
 
   it('rejects gameplay verbs for a pet without a gameplay block', async () => {
-    // Switch to a plain sprite2d pet, then every verb reports no-gameplay.
-    await post('/api/pet/set-pet', { petId: 'miku' }) // ensure known starting point
+    await post('/api/pet/set-pet', { petId: 'miku' })
     const ctx = new Context()
     const plainRoot = mkdtempSync(join(tmpdir(), 'dsh-pet-gameplay-plain-'))
     try {

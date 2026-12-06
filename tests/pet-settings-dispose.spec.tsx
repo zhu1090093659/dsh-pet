@@ -1,18 +1,8 @@
 /** @vitest-environment jsdom */
 
-/**
- * Pet settings card timer cleanup (T3-2): the controller defers its first
- * registry request and retries a failed load after 3s; both timers and any
- * in-flight loader must stop once dispose() runs, so a settings-section
- * teardown (fiber disposal, plugin hot reload) never fires a store update
- * on a disposed controller.
- */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-// The npm SDK's client half is a closure-factory bundle for the GUI's
-// __ModuleLoader__ (not importable under vitest); provide the one value
-// member the card chain needs (same pattern as pet-section.spec.tsx).
 vi.mock('@deepseek-ai/dsh-client-store', () => ({
   createSnapshotStore: (init: unknown) => {
     let value = init
@@ -27,7 +17,6 @@ vi.mock('@deepseek-ai/dsh-client-store', () => ({
 }))
 import { PetSettingsCardController, type PetSettings } from '../src/client/PetSettingsCard.tsx'
 
-/** Minimal in-memory form backing the card controller. */
 function fakeScope(): ConfigForm<PetSettings> {
   return {
     subscribe: () => () => {},
@@ -46,7 +35,6 @@ function fakeScope(): ConfigForm<PetSettings> {
   } as unknown as ConfigForm<PetSettings>
 }
 
-/** The set spy on the controller's bound snapshot store (mock above). */
 function setSpyOf(controller: PetSettingsCardController) {
   return (controller.inject().hooks.petSettingsCard as unknown as { set: ReturnType<typeof vi.fn> }).set
 }
@@ -76,9 +64,6 @@ describe('PetSettingsCardController timer cleanup', () => {
   })
 
   it('cancels the pending retry timer on dispose', async () => {
-    // The parameter is typed so `mock.calls` elements are tuples carrying the
-    // request argument; an argument-less vi.fn() infers `[]` and `call[0]`
-    // stops compiling.
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response('x', { status: 500 }))
     vi.stubGlobal('fetch', fetchMock)
     const petRequests = () => fetchMock.mock.calls.filter(call => String(call[0]) === '/api/pet/pets').length

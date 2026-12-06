@@ -1,35 +1,7 @@
-/**
- * frames2d renderer — plays the free-form named frame-sequence tracks of a
- * frames2d pet (manifest v2 'frames2d' block). The pet center picks the
- * track from the ActivityPhase stream (phase -> track map, idle fallback);
- * the gameplay driver may force a track through the handle's setState
- * override (drag/work/sleep/shop...), and a finished non-loop track settles
- * into its fallback, releasing the override when the fallback matches the
- * phase-mapped track. Rendering never throws: a broken track list degrades
- * to the first decodable frame, and the 1.2 s stall watchdog re-kicks the
- * playback chain after timer throttling.
- *
- * Frame presentation has two modes picked once at mount by capability
- * probing:
- * - Canvas bitmap buffer (default where createImageBitmap/fetch/2D context
- *   exist): frames are decoded once into an ImageBitmap on demand, with a
- *   bounded look-ahead window over the playing track, and drawn onto one
- *   <canvas>. Steady-state playback issues zero DOM mutations and re-decodes
- *   only what the retention budget evicted: decoded frames are held under
- *   MAX_RETAINED_BYTES, so a long-lived pet that plays every track of every
- *   skin cannot pin every bitmap for the life of the page (measured hotspot:
- *   swapping <img>.src per frame drove image decode + invalidation every tick).
- * - Classic <img> fallback (jsdom/tests or missing APIs): identical to the
- *   historical behavior - cache-warm Image elements plus guarded src swaps,
- *   so environments without modern decoding keep working unchanged.
- *
- * @module @linxin666/dsh-pet/client/renderers/frames2d
- */
 
 import { PET_RENDERER_API_VERSION, type PetRenderer, type PetRendererContext, type PetRendererHandle } from '../../contracts/renderer.ts'
 import type { ActivityPhase } from '../../state.ts'
 
-/** One track as served inside the pet definition (browser URLs). */
 export interface Frames2dTrackConfig {
   frames: string[]
   durations: number[]
@@ -37,27 +9,20 @@ export interface Frames2dTrackConfig {
   fallback?: string
 }
 
-/** The frames2d block as served inside the pet definition. */
 export interface PetFrames2dConfig {
   tracks: Record<string, Frames2dTrackConfig>
   phases: Partial<Record<ActivityPhase, string>> & { idle: string }
-  /** Selectable skins; each swaps the base idle target while selected. */
   skins?: Frames2dSkinConfig[]
 }
 
-/** One selectable skins entry as served inside the pet definition. */
 export interface Frames2dSkinConfig {
   id: string
   label: string
-  /** A declared looping track that becomes the base idle while selected. */
   idleTrack: string
-  /** Click actions exclusive to this skin (roll by probability; miss → touch zones). */
   clickActions?: Frames2dSkinClickActionConfig[]
-  /** Gameplay-state overrides (state -> track) swapped in while selected. */
   gameplayTracks?: Record<string, string>
 }
 
-/** One probability-rolled tap action a skin may declare. */
 export interface Frames2dSkinClickActionConfig {
   track: string
   probability: number
@@ -65,40 +30,19 @@ export interface Frames2dSkinClickActionConfig {
 }
 
 export interface Frames2dRendererHandle extends PetRendererHandle {
-  /** Force a track id (gameplay override); undefined returns to phase mapping. */
   setState(track: string | undefined): void
-  /**
-   * Swap the base idle target (idle phase, unmapped phases and every
-   * fallback back to idle) to a declared looping track — a skin. undefined
-   * restores the manifest idle track.
-   */
   setIdleTrack(track: string | undefined): void
-  /** The track currently playing (diagnostics and tests). */
   currentTrack(): string
 }
 
-/** Stall watchdog period: a looping track stuck longer re-kicks its chain. */
 const WATCHDOG_MS = 1200
 
-/**
- * Retention budget for decoded frame bitmaps, in bytes.
- *
- * The budget is expressed in bytes rather than in frames because a frame's
- * decoded footprint is `width * height * 4` and published pets differ by more
- * than an order of magnitude (a 512x683 frame is 1.33 MB, a 128x128 frame is
- * 64 KB): a frame count would be either useless for small atlases or too tight
- * for large ones. 128 MiB holds this repository's longest shipped track (78
- * frames, 104 MB) in full, so a running loop still re-decodes nothing, while
- * capping a pet that played every track of every skin at roughly a tenth of
- * the ~1.7 GB the unbounded memo reached.
- */
 const MAX_RETAINED_BYTES = 128 * 1024 * 1024
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Fail-closed client-side validation of the served frames2d block. */
 function validateFrames2dConfig(config: unknown): PetFrames2dConfig {
   if (!isRecord(config) || !isRecord(config.tracks) || !isRecord(config.phases)) {
     throw new Error('frames2d config requires tracks and phases objects')
@@ -122,9 +66,6 @@ function validateFrames2dConfig(config: unknown): PetFrames2dConfig {
   if (typeof phases.idle !== 'string' || tracks[phases.idle] === undefined) {
     throw new Error('frames2d phases.idle must name an existing track')
   }
-  // Skins: keep entries whose idleTrack survives validation and loops —
-  // a non-looping base idle would settle into itself forever. Click actions
-  // with an unresolvable track are dropped from that skin.
   let skins: Frames2dSkinConfig[] | undefined
   if (Array.isArray(config.skins)) {
     const resolved: Frames2dSkinConfig[] = []
@@ -176,30 +117,18 @@ interface DecodedFrame {
   height: number
 }
 
-/**
- * One memoized decode job. `frame` and `bytes` appear only once the job
- * resolved with a frame — exactly the set the retention budget may release;
- * pending and failed jobs carry neither. The owning map's insertion order is
- * the LRU order (re-inserting an entry marks it most recently used).
- */
 interface DecodeEntry {
   job: Promise<DecodedFrame | undefined>
   frame?: DecodedFrame
   bytes?: number
 }
 
-/**
- * Release one decoded frame. `close()` is browser-only and idempotent, so the
- * call is guarded for exotic hosts and for frames that were already released;
- * the `<img>` fallback has no close, where dropping the reference is the
- * release.
- */
 function releaseFrame(frame: DecodedFrame | undefined): void {
   if (frame === undefined) return
   try {
     const maybeClose = (frame.source as { close?: () => void }).close
     if (typeof maybeClose === 'function') maybeClose.call(frame.source)
-  } catch { /* already released */ }
+  } catch {  }
 }
 
 export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
@@ -212,8 +141,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
       && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    // Capability probe: the canvas path needs decode-to-bitmap, same-origin
-    // fetch, and a real 2D context (jsdom returns null and falls back below).
     let canvas: HTMLCanvasElement | null = null
     let context2d: CanvasRenderingContext2D | null = null
     let img: HTMLImageElement | null = null
@@ -251,23 +178,8 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
       ctx.container.appendChild(img)
     }
 
-    // Decode cache: one concurrent decode per URL, retained under a decoded
-    // byte budget. The historical map memoized every decoded frame forever, so
-    // a pet that had played all of its tracks (every skin) kept every bitmap
-    // alive for the life of the page: a shipped three-skin pet measures 1276
-    // frames at 512x683 RGBA, about 1.7 GB, growing monotonically. Entries now
-    // carry their decoded footprint, sit in Map insertion order (delete + set
-    // is an LRU touch) and the least recently used ones outside the playing
-    // window are closed once MAX_RETAINED_BYTES is crossed. A failed decode
-    // still resolves undefined and leaves the memo, so a transient fetch error
-    // retries instead of sticking.
     const decoding = new Map<string, DecodeEntry>()
     let retainedBytes = 0
-    // All frame fetches funnel through a small pool. Full-library warm passes
-    // on large pets fire 1100+ requests at once, which trips the browser's
-    // in-flight request limit (net::ERR_INSUFFICIENT_RESOURCES) and fails
-    // whole batches of frames while starving the rest of the page. Playback
-    // demand jumps ahead of the warm backlog.
     const FRAME_POOL_LIMIT = 8
     const frameQueue: Array<{ url: string; release: () => void }> = []
     let activeFrames = 0
@@ -279,7 +191,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
         const bitmap = await createImageBitmap(await response.blob())
         return { source: bitmap, width: bitmap.width, height: bitmap.height }
       } catch {
-        // Fail-open: classic Image decode keeps non-modern runtimes alive.
         return await new Promise<DecodedFrame | undefined>((resolve) => {
           try {
             const pre = new Image()
@@ -304,17 +215,12 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
     }
 
     const loadFrame = (url: string, jump = false): Promise<DecodedFrame | undefined> => {
-      // Jump first: warm-enqueued frames already carry their memo, so a
-      // playback demand must reorder the unstarted entry before the cache
-      // lookup short-circuits.
       if (jump) {
         const index = frameQueue.findIndex((queued) => queued.url === url)
         if (index > 0) frameQueue.unshift(frameQueue.splice(index, 1)[0]!)
       }
       const cached = decoding.get(url)
       if (cached !== undefined) {
-        // LRU touch: a hit means playback just asked for this frame, so it must
-        // not be the next victim. Re-inserting the same entry only reorders.
         decoding.delete(url)
         decoding.set(url, cached)
         return cached.job
@@ -329,8 +235,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
             decoding.delete(url)
             return
           }
-          // A decode that lands after dispose is closed here: nothing can close
-          // it later, and the map was already drained.
           if (disposed) {
             releaseFrame(frame)
             decoding.delete(url)
@@ -339,8 +243,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
           entry.frame = frame
           entry.bytes = frame.width * frame.height * 4
           retainedBytes += entry.bytes
-          // Only a resolved frame is evictable, and its decoded size is known
-          // only now, so the budget is enforced here.
           enforceRetentionBudget()
         },
         () => decoding.delete(url),
@@ -385,8 +287,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
           if (url !== undefined) protectedUrls.add(url)
         }
       }
-      // Pass 1 reclaims frames of tracks the pet is not playing; pass 2 is the
-      // backstop for a single track larger than the whole budget.
       for (const foreignOnly of [true, false]) {
         for (const [url, entry] of decoding) {
           if (retainedBytes <= MAX_RETAINED_BYTES) return
@@ -399,15 +299,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
       }
     }
 
-    /**
-     * Bounded look-ahead window: decode only the frames playback is about to
-     * need. The historical warm pass decoded every frame of every track up
-     * front - a shipped pet carries ~1.1k 512x683 frames, so that pass pulls
-     * tens of megabytes and retains every decoded bitmap for the life of the
-     * page. Prefetching the playing track's next frames keeps loops and phase
-     * switches warm while unplayed tracks (and every unselected skin's
-     * frames) stay on demand, where playback jumps the queue anyway.
-     */
     const PREFETCH_AHEAD = 12
 
     const prefetchAhead = (trackId: string, index: number): void => {
@@ -427,14 +318,9 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
     let frameIndex = 0
     let lastAdvance = Date.now()
     let override: string | undefined
-    // Skin base idle: every "back to idle" target resolves through this
-    // (idle phase, unmapped phases and fallbacks), so a selected skin swaps
-    // the pet's resting look without touching gameplay tracks.
     let baseIdle: string = config.phases.idle
     let drawToken = 0
     let lastDrawnUrl: string | undefined
-    // The frame a draw is currently awaiting. Eviction must not release it:
-    // the callback below holds the bitmap and would draw a closed one.
     let pinned: string | undefined
 
     const trackForPhase = (phase: ActivityPhase): string => {
@@ -444,7 +330,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
       return config.tracks[target] !== undefined ? target : baseIdle
     }
 
-    /** Canvas path: paints the newest requested frame; stale draws drop out. */
     const paintCanvas = (url: string): void => {
       if (context2d === null || canvas === null) return
       const myToken = ++drawToken
@@ -454,7 +339,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
         if (disposed || frame === undefined || myToken !== drawToken) return
         if (lastDrawnUrl === url) return
         lastDrawnUrl = url
-        // Resizing clears the canvas, so size only when it actually differs.
         if (canvas.width !== frame.width || canvas.height !== frame.height) {
           canvas.width = frame.width
           canvas.height = frame.height
@@ -462,7 +346,7 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
           context2d.clearRect(0, 0, canvas.width, canvas.height)
         }
         context2d.drawImage(frame.source as CanvasImageSource, 0, 0)
-      }).catch(() => { if (pinned === url) pinned = undefined /* keep last frame */ })
+      }).catch(() => { if (pinned === url) pinned = undefined  })
     }
 
     const show = (trackId: string, index: number): void => {
@@ -500,11 +384,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
         schedule(def.durations[frameIndex] ?? 200)
         return
       }
-      // Non-loop completion: settle into the fallback — an explicit fallback to
-      // a real track wins, except when it points back at the manifest idle
-      // (that resolves through the skin base idle); anything else lands on
-      // the skin base idle. When the settle target is what the phase map
-      // plays anyway, release the gameplay override.
       const target = def.fallback !== undefined && config.tracks[def.fallback] !== undefined
         ? (def.fallback === config.phases.idle ? baseIdle : def.fallback)
         : baseIdle
@@ -531,8 +410,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
       if (target !== track) play(target)
     })
 
-    // Watchdog: a throttled-away timer (background tab) leaves the chain
-    // dead; re-kick when a looping track has not advanced on schedule.
     if (!reducedMotion) {
       watchdog = setInterval(() => {
         if (disposed) return
@@ -553,10 +430,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
       unsubscribe()
       if (timer !== undefined) clearTimeout(timer)
       if (watchdog !== undefined) clearInterval(watchdog)
-      // Release every retained bitmap and drain the pool. Queued-but-unstarted
-      // frames resolve as no-ops (the gate skips decodeFrame once disposed), and
-      // a decode that lands after this loop is closed by the resolution guard
-      // above, so teardown leaves nothing pending and nothing retained.
       for (const queued of frameQueue.splice(0)) queued.release()
       for (const entry of decoding.values()) releaseFrame(entry.frame)
       decoding.clear()
@@ -585,8 +458,6 @@ export const frames2dRenderer: PetRenderer<PetFrames2dConfig> = {
         if (next === undefined || (config.tracks[next] !== undefined && config.tracks[next]!.loop)) {
           baseIdle = next ?? config.phases.idle
         }
-        // A skin only owns the resting look: re-resolve only when no
-        // gameplay override is active (active overrides end into baseIdle).
         if (override === undefined) {
           const target = trackForPhase(ctx.phase.get())
           if (target !== track) play(target)

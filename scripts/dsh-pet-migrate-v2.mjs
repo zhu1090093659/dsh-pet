@@ -1,30 +1,4 @@
 #!/usr/bin/env node
-/**
- * dsh-pet-migrate-v2 — one-shot codemod: migrate a v1 pet directory (pet.json
- * without petManifestVersion) onto the pet-center v2 manifest contract
- * (issue #623, milestone M2 P6).
- *
- * Usage:
- *   node scripts/dsh-pet-migrate-v2.mjs <petDir>              # dry-run report
- *   node scripts/dsh-pet-migrate-v2.mjs <petDir> --check      # validate only
- *   node scripts/dsh-pet-migrate-v2.mjs <petDir> --write      # in-place; keeps pet.json.v1.bak
- *
- * Options:
- *   --license <id>   license identifier for the v2 manifest (required when the
- *                    v1 source declares none; v2 requires license)
- *   --author <name>  optional author carried into the v2 manifest
- *   --force          allow overwriting an existing pet.json.v1.bak
- *
- * The mapping (M1 §4): petManifestVersion/renderer are filled in; the flat
- * v1 atlas fields (spritesheetPath/cell/columns/frames/tracks) nest into the
- * sprite2d block; spriteVersionNumber 2 becomes sprite2d.atlasRows 11;
- * id/displayName/description/version/sequences/remarks carry over verbatim.
- *
- * The codemod validates its product through the package's authoritative
- * parser (packages/dsh-pet/src/manifest-v2.ts) and refuses to write output
- * that fails validation. With --write the original pet.json is kept as
- * pet.json.v1.bak; without it the source directory is never modified.
- */
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -32,18 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
 const PARSER_URL = pathToFileURL(join(SCRIPT_DIR, '..', 'src', 'manifest-v2.ts')).href
 
-/** Load the package's authoritative manifest parser (type-stripped TS). */
 export async function loadPetParser() {
   const mod = await import(PARSER_URL)
   return mod.parsePetManifest
 }
 
-/**
- * Map a v1 manifest onto the v2 shape. Pure; never mutates the source.
- * @param {Record<string, unknown>} source - the parsed v1 pet.json.
- * @param {{ license?: string, author?: string }} [options]
- * @returns {{ manifest: Record<string, unknown>, warnings: string[] }}
- */
 export function migratePetManifestV1toV2(source, options = {}) {
   const warnings = []
   const sprite2d = {}
@@ -56,7 +23,6 @@ export function migratePetManifestV1toV2(source, options = {}) {
   if (typeof source.columns === 'number') sprite2d.columns = source.columns
   if (Array.isArray(source.frames)) sprite2d.frames = source.frames
   if (typeof source.tracks === 'object' && source.tracks !== null) sprite2d.tracks = source.tracks
-  // v2 spritesheet atlases (spriteVersionNumber 2) hold 11 rows: 9 + 2 look rows.
   if (source.spriteVersionNumber === 2) sprite2d.atlasRows = 11
 
   const license = typeof source.license === 'string' && source.license.trim() !== ''

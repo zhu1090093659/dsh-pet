@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_PANEL_ACTIONS, normalizePanelAction, PanelActionRegistry } from './panel-actions.ts'
 
-/**
- * The hover-panel action registry (issue #6). Registration validates the
- * shape a plugin hands the pet service, the table stays ordered and bounded,
- * and a click dispatches to the registering plugin's own callback.
- */
 
 describe('normalizePanelAction', () => {
   it('accepts a registration with the documented shape', () => {
@@ -73,9 +68,6 @@ describe('PanelActionRegistry', () => {
   })
 
   it('keeps the replacing registration when the superseded one disposes', async () => {
-    // The trap this guards: a hot-reloaded plugin disposes its old
-    // registration after the new one is in, and the naive "delete by id"
-    // disposer would take the live action with it.
     const registry = new PanelActionRegistry()
     const disposeFirst = registry.register({ id: 'swap', label: '换装', onSelect: vi.fn() })
     registry.register({ id: 'swap', label: '更衣', onSelect: vi.fn() })
@@ -91,7 +83,6 @@ describe('PanelActionRegistry', () => {
     dispose()
     expect(registry.views()).toEqual([])
     await expect(registry.select('swap', { petId: 'whale-girl' })).resolves.toBe(false)
-    // Disposing twice is the shape an effect re-run produces; it is a no-op.
     expect(() => dispose()).not.toThrow()
   })
 
@@ -117,7 +108,6 @@ describe('PanelActionRegistry', () => {
     }
     expect(registry.views()).toHaveLength(MAX_PANEL_ACTIONS)
     expect(() => registry.register({ id: 'swap-overflow', label: '换装', onSelect: vi.fn() })).toThrow(/limit/)
-    // Re-registering an id that is already in the row is not a new row.
     expect(() => registry.register({ id: 'swap-0', label: '换装', onSelect: vi.fn() })).not.toThrow()
   })
 

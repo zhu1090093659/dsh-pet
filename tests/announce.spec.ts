@@ -25,8 +25,6 @@ describe('parseAnnouncement', () => {
     const parsed = parseAnnouncement({ source: 'dsh-usage', kind: 'plan', title: 'Kimi', percent: 150, resetAt: '2026-08-31T00:00:00Z', ttlMs: 999_999 }, NOW)
     expect(parsed?.percent).toBe(100)
     expect(parsed?.ttlMs).toBe(999_999)
-    // An always-mode announcer declares its poll cadence; only the hard
-    // ceiling (one missed refresh cycle at most) clamps.
     expect(parseAnnouncement({ source: 's', kind: 'plan', title: 't', percent: 5, ttlMs: ANNOUNCE_MAX_TTL_MS + 1 }, NOW)?.ttlMs).toBe(ANNOUNCE_MAX_TTL_MS)
     const tiny = parseAnnouncement({ source: 's', kind: 'plan', title: 't', percent: 5, ttlMs: 1 }, NOW)
     expect(tiny?.ttlMs).toBe(1000)

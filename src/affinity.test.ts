@@ -93,7 +93,6 @@ describe('rankOf', () => {
     expect(rankOf(24, ladder).name).toBe('小煤球')
     expect(rankOf(25, ladder).name).toBe('火星伙伴')
     expect(rankOf(100_000, ladder).name).toBe('煤球挚友')
-    // Display-only: the built-in tier still supplies the marker glyph.
     expect(rankOf(0, ladder).emoji).toBe(AFFINITY_RANKS[0]!.emoji)
     expect(rankOf(100_000, ladder).emoji).toBe(AFFINITY_RANKS[AFFINITY_RANKS.length - 1]!.emoji)
   })
@@ -125,8 +124,6 @@ describe('rankOf', () => {
   })
 
   it('extends past the removed 100 cap with higher tiers', () => {
-    // The original four tiers keep their thresholds; the ladder now reaches
-    // into the 999,999,999 range instead of freezing at 80 points.
     expect(rankOf(80).name).toBe('深海羁绊')
     expect(rankOf(200).name).toBe('心有灵犀')
     expect(rankOf(100_000).name).toBe('鲸生共渡')

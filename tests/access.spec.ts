@@ -1,7 +1,3 @@
-/**
- * Pet trust fence: loopback always passes; a live paired-device cookie is an
- * additional allow path when the remote-web-ui service is present.
- */
 import type { IncomingMessage } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
 import { isPetAllowed } from '../src/access.ts'

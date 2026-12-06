@@ -1,8 +1,3 @@
-/**
- * Pet asset route security — realpath containment, size ceilings, and
- * traversal lock-down (pet-center M2 P3, issue #623). Same real-server
- * harness as routes.spec.ts.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -22,7 +17,6 @@ let outside: string
 let server: Server
 let port: number
 
-/** Caps small enough that the 12-byte fixture atlas trips them when lowered. */
 const TEST_CAPS: PetAssetCaps = { manifest: 64 * 1024, image: 20 * 1024 * 1024, model: 32 * 1024 * 1024 }
 
 beforeAll(async () => {
@@ -31,7 +25,6 @@ beforeAll(async () => {
   writeFileSync(join(outside, 'secret.webp'), WEBP_BYTES)
 
   const assets = join(dir, 'assets')
-  // clean pet
   mkdirSync(join(assets, 'whale'), { recursive: true })
   writeFileSync(join(assets, 'whale', 'pet.json'), JSON.stringify({
     id: 'whale-girl', displayName: 'Whale', spritesheetPath: 'spritesheet.webp',
@@ -39,7 +32,6 @@ beforeAll(async () => {
   writeFileSync(join(assets, 'whale', 'spritesheet.webp'), WEBP_BYTES)
   mkdirSync(join(assets, 'whale', 'previews'), { recursive: true })
   writeFileSync(join(assets, 'whale', 'previews', 'idle.webp'), WEBP_BYTES)
-  // escaping pet: atlas symlinks out of the pet directory
   mkdirSync(join(assets, 'sneaky'), { recursive: true })
   writeFileSync(join(assets, 'sneaky', 'pet.json'), JSON.stringify({
     id: 'sneaky', displayName: 'Sneaky', spritesheetPath: 'spritesheet.webp',
@@ -105,7 +97,6 @@ describe('asset route security', () => {
     expect((await fetch(url('/pet/whale-girl/previews/escape.webp'))).status).toBe(403)
   })
   it('answers 413 once a served file exceeds its class cap', async () => {
-    // Rebuild a server whose image cap the 12-byte fixture exceeds.
     const ctx = new Context()
     const registry = loadPetRegistry({ packageRoot: dir, petsDir: '' })
     const service = new PetService(ctx, { persistDir: join(dir, 'home2'), registry })

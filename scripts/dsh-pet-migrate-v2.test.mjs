@@ -1,9 +1,3 @@
-/**
- * Tests for scripts/dsh-pet-migrate-v2.mjs — the v1 -> v2 pet manifest
- * codemod (issue #623, milestone M2 P6). Unit tests cover the pure mapping;
- * integration tests run the codemod over fixture directories and validate
- * products through the package's authoritative parser.
- */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -105,7 +99,6 @@ test('codemod --write migrates in place with a v1 backup', () => {
   assert.equal(migrated.renderer, 'sprite2d')
   const backup = JSON.parse(readFileSync(join(dir, 'pet.json.v1.bak'), 'utf8'))
   assert.equal(backup.petManifestVersion, undefined, 'backup preserves the v1 source')
-  // Re-running on the migrated file reports already-v2 and exits 0.
   const again = execFileSync(process.execPath, [SCRIPT, dir], { encoding: 'utf8' })
   assert.match(again, /already v2/)
 })
@@ -123,7 +116,7 @@ test('migrating the real built-in pets yields valid v2 manifests', async (t) => 
     const file = join(root, 'packages', 'dsh-pet', 'assets', builtin, 'pet.json')
     if (!existsSync(file)) continue
     const source = JSON.parse(readFileSync(file, 'utf8'))
-    if (source.petManifestVersion !== undefined) continue // already migrated
+    if (source.petManifestVersion !== undefined) continue
     const { manifest } = migratePetManifestV1toV2(source, { license: 'CC0-1.0' })
     const verdict = parsePetManifest(manifest, file)
     assert.equal(verdict.ok, true, builtin + ': ' + JSON.stringify(verdict.ok ? [] : verdict.diagnostics))

@@ -155,15 +155,15 @@ describe('loadPetPersist', () => {
       expect(loaded.affinity.lastPetAt).toBe(0)
       expect(loaded.affinity.lastFeedAt).toBe(0)
       expect(loaded.affinity.pets).toBe(0)
-      expect(loaded.affinity.feeds).toBe(1.5) // finite numbers pass through
+      expect(loaded.affinity.feeds).toBe(1.5)
       expect(loaded.affinity.petRejects).toBe(4)
       expect(loaded.affinity.feedRejects).toBe(0)
       expect(loaded.treats.treats).toBe(defaultTreatConfig.maxTreats)
       expect(loaded.treats.lastTreatGrantAt).toBe(0)
       expect(loaded.display.visible).toBe(defaultDisplayConfig.visible)
-      expect(loaded.display.size).toBe(DISPLAY_SIZE_MIN) // -10 clamped to min
-      expect(loaded.display.right).toBe(DISPLAY_INSET_MAX) // 1e12 clamped to max
-      expect(loaded.display.bottom).toBe(20) // finite in-range passes through
+      expect(loaded.display.size).toBe(DISPLAY_SIZE_MIN)
+      expect(loaded.display.right).toBe(DISPLAY_INSET_MAX)
+      expect(loaded.display.bottom).toBe(20)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -193,26 +193,18 @@ describe('loadPetPersist', () => {
   })
 
   it('follows the pet size and stays inside the readable band (#1549)', () => {
-    // The baseline the stylesheet was drawn for: 12px at the default 160px pet.
     expect(bubbleScaleFor({ size: 160, bubbleScale: 1 })).toBe(1)
-    // A shrunk pet shrinks the bubble, but never below the floor (the ratio
-    // is rounded to two decimals so the same config always paints the same).
     expect(bubbleScaleFor({ size: 100, bubbleScale: 1 })).toBe(0.83)
     expect(bubbleScaleFor({ size: 32, bubbleScale: 1 })).toBe(0.83)
-    // An enlarged pet caps the bubble instead of growing it without bound.
     expect(bubbleScaleFor({ size: 1024, bubbleScale: 1 })).toBe(BUBBLE_FONT_MAX_PX / 12)
-    // The user's multiplier rides on top of the automatic following.
     expect(bubbleScaleFor({ size: 160, bubbleScale: 2 })).toBe(2)
     expect(bubbleScaleFor({ size: 160, bubbleScale: 0.5 })).toBe(0.83)
   })
 
   it('keeps the baseline when a host omits or corrupts the bubble scale (#1549)', () => {
-    // A host that predates the field serves no bubbleScale. NaN would reach
-    // --pet-bubble-scale and collapse every bubble's text to zero.
     expect(bubbleScaleFor({ size: 160 })).toBe(1)
     expect(bubbleScaleFor({ size: 160, bubbleScale: Number.NaN })).toBe(1)
     expect(bubbleScaleFor({ size: Number.NaN, bubbleScale: 1 })).toBe(1)
-    // A corrupt size must not leak through either; the multiplier still applies.
     expect(bubbleScaleFor({ size: Number.POSITIVE_INFINITY, bubbleScale: 2 })).toBe(2)
   })
 

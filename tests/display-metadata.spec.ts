@@ -1,13 +1,3 @@
-/**
- * Plugin page display metadata gate. The host renders each plugin row's title
- * and grey description from <package>/locale/<lang>.json (meta.title and
- * meta.description): it resolves locale/en.json first, then enumerates every
- * *.json in that directory and resolves each one through this package's own
- * exports map. A file without its "./locale/<lang>.json" export key, a key
- * without its file, or a locale directory npm drops because "files" does not
- * list it makes the whole metadata read fail, and the plugin page silently
- * falls back to the npm package name and the English package description.
- */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

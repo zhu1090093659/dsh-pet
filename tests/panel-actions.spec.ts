@@ -10,19 +10,6 @@ import { PetService } from '../src/service.ts'
 import { makePetRoutes } from '../src/routes.ts'
 import { loadPetRegistry } from '../src/registry.ts'
 
-/**
- * The two plugin-facing extension points added for issue #6, at the service
- * and HTTP seam a sibling plugin actually touches:
- *
- *  - registerPanelAction(): the pet serves the registration in the state view
- *    and dispatches a click from POST /api/pet/panel-action back to the
- *    plugin's callback, and disposing the registration takes the row away;
- *  - the statusBubbles switch: the settings section's choice reaches the state
- *    view the browser half renders from, and 'off' suppresses nothing but the
- *    pet's own bubbles (the announcement bubble is still served).
- *
- * Rendering is covered by the client bundle's mount assertions.
- */
 
 const WEBP_BYTES = Buffer.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50])
 
@@ -65,7 +52,6 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-/** POST one JSON payload to the running route family, as the browser half does. */
 async function post(path: string, body: unknown): Promise<{ status: number; payload: Record<string, unknown> }> {
   const response = await fetch('http://127.0.0.1:' + port + path, {
     method: 'POST',
@@ -87,7 +73,6 @@ describe('PetService.registerPanelAction', () => {
       { id: 'pet-quota-swap', label: '换装', title: '切换到下一只宠物', order: 0 },
     ])
 
-    // ... and a click arrives back at the plugin that registered it.
     expect(await post('/api/pet/panel-action', { id: 'pet-quota-swap' })).toEqual({
       status: 200,
       payload: { ok: true },
@@ -101,7 +86,6 @@ describe('PetService.registerPanelAction', () => {
 
     dispose()
     expect((await panelActions())?.map(action => action.id)).not.toContain('pet-quota-recycle')
-    // A click that raced the disposal is a stale click, not a pet failure.
     expect(await post('/api/pet/panel-action', { id: 'pet-quota-recycle' }))
       .toEqual({ status: 200, payload: { ok: false, error: 'unknown-panel-action' } })
   })
@@ -115,7 +99,6 @@ describe('PetService.registerPanelAction', () => {
 
     expect(await post('/api/pet/panel-action', { id: 'pet-quota-broken' }))
       .toEqual({ status: 200, payload: { ok: false, error: 'panel-action-failed' } })
-    // The pet still answers its own state.
     expect((await service.state()).pet.id).toBeTruthy()
   })
 
@@ -126,8 +109,6 @@ describe('PetService.registerPanelAction', () => {
   })
 
   it('leaves the state view exactly as before while nothing is registered', () => {
-    // The registry is per-service; the shape asserted elsewhere (announce
-    // tests) stays valid because an empty row is omitted, not sent as [].
     const empty = new PetService(new Context(), { persistDir: join(dir, 'home-empty'), registry: service.registrySnapshot() })
     return empty.state().then(view => expect(view.panelActions).toBeUndefined())
   })
@@ -149,8 +130,6 @@ describe('PetService status bubble switch', () => {
     })
 
     const view = await service.state()
-    // Only the rendering choice changes: the wire still carries the bubble
-    // facts, so the browser half is the single place that suppresses them.
     expect(view.statusBubbles).toBe('off')
     expect(view.sessions).toEqual([])
     service.announce({ source: 'dsh-pet-quota', kind: 'cost', title: '今日 tokens', amount: '1.2M', tone: 'ok' })
@@ -159,8 +138,6 @@ describe('PetService status bubble switch', () => {
   })
 
   it('falls back to the shipped behavior for an unknown mode', async () => {
-    // A hand-edited or older settings document must not silently lose the
-    // pet's bubbles: anything that is not 'off' renders them.
     service.applySettingsSection({
       visible: true,
       size: 160,

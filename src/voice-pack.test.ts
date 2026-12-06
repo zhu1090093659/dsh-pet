@@ -1,9 +1,3 @@
-/**
- * Voice-pack unit tests (pet-center M4, issue #677): normalization rules
- * (structure fail-closed per file, content warn-and-drop per slot), the
- * per-kind placeholder whitelists, and the layer merge precedence
- * (later layers win per slot).
- */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

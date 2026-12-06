@@ -1,8 +1,3 @@
-/**
- * Work-tick gate tests: the window follows the configured cadence (clamped to
- * the manifest bounds), one adjudication is admitted per window, and entering
- * work mode re-arms the gate.
- */
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_WORK_TICK_MS, createWorkTickGate, workTickWindowMs } from './work-tick-gate.ts'
 
