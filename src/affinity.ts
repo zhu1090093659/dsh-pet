@@ -130,9 +130,10 @@ export function affinityViewOf(
   config: AffinityConfig = defaultAffinityConfig,
   ladder?: readonly AffinityRankName[],
 ): PetAffinityView {
-  const rank = rankOf(state.points, ladder)
+  const safePoints = clamp(state.points)
+  const rank = rankOf(safePoints, ladder)
   return {
-    points: state.points,
+    points: safePoints,
     rank: rank.name,
     ...(rank.nameEn === undefined ? {} : { rankEn: rank.nameEn }),
     rankEmoji: rank.emoji,
@@ -166,7 +167,7 @@ export function applyInteraction(
   nowMs: number,
   config: AffinityConfig = defaultAffinityConfig,
 ): InteractionOutcome {
-  const next = { ...state }
+  const next = { ...state, points: clamp(state.points) }
   if (kind === 'pet') {
     if (isOnCooldown(nowMs, state.lastPetAt, config.petCooldownMs)) {
       next.petRejects += 1
@@ -216,7 +217,7 @@ export function applyTurnReward(
   state: AffinityState,
   config: AffinityConfig = defaultAffinityConfig,
 ): AffinityState {
-  const next = { ...state }
+  const next = { ...state, points: clamp(state.points) }
   next.turns += 1
   next.points = clamp(state.points + config.turnReward)
   return next
