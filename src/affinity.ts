@@ -219,6 +219,6 @@ export function applyTurnReward(
 ): AffinityState {
   const next = { ...state, points: clamp(state.points) }
   next.turns += 1
-  next.points = clamp(state.points + config.turnReward)
+  next.points = clamp(next.points + config.turnReward)
   return next
 }

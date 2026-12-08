@@ -261,6 +261,11 @@ function sendStaticFile(
   let stat: ReturnType<typeof statSync>
   try {
     stat = statSync(resolved)
+    if (!stat.isFile()) {
+      res.writeHead(404)
+      res.end()
+      return undefined
+    }
     if (stat.size > cap) {
       res.writeHead(413)
       res.end()

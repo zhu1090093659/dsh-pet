@@ -3,6 +3,7 @@ import {
   AFFINITY_MAX,
   affinityViewOf,
   applyInteraction,
+  applyTurnReward,
   defaultAffinityConfig,
   type AffinityState,
 } from '../src/affinity.ts'
@@ -68,6 +69,13 @@ describe('pet affinity properties (boundedness, NaN immunity, cooldown agreement
       expect(Number.isFinite(outcome.affinity.points)).toBe(true)
       expect(outcome.affinity.points).toBeGreaterThanOrEqual(0)
       expect(outcome.affinity.points).toBeLessThanOrEqual(AFFINITY_MAX)
+      const afterTurn = applyTurnReward(state, defaultAffinityConfig)
+      expect(Number.isFinite(afterTurn.points)).toBe(true)
+      expect(afterTurn.points).toBeGreaterThanOrEqual(0)
+      expect(afterTurn.points).toBeLessThanOrEqual(AFFINITY_MAX)
+      if (!Number.isFinite(bad) || bad < 0) {
+        if (bad !== Number.POSITIVE_INFINITY) expect(afterTurn.points).toBe(defaultAffinityConfig.turnReward)
+      }
     }
   })
 })
