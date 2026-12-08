@@ -251,17 +251,19 @@ function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps): 
     }
     const etag = weakEtag(stat)
     if (revalidated(req, res, etag)) return
+    const headers = {
+      'content-type': mimeFor(resolved),
+      'content-length': String(stat.size),
+      'cache-control': 'no-cache',
+      etag,
+    }
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers)
+      res.end()
+      return
+    }
     return readFile(resolved).then((body) => {
-      res.writeHead(200, {
-        'content-type': mimeFor(resolved),
-        'content-length': String(body.byteLength),
-        'cache-control': 'no-cache',
-        etag,
-      })
-      if (req.method === 'HEAD') {
-        res.end()
-        return
-      }
+      res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
       res.end(body)
     }, () => {
       res.writeHead(404)
@@ -343,17 +345,19 @@ function runtimeHandler(ctx: Context, roots: { runtimeDir: string; vendorDir: st
     }
     const etag = weakEtag(stat)
     if (revalidated(req, res, etag)) return
+    const headers = {
+      'content-type': name.endsWith('.map') ? 'application/json' : 'application/javascript; charset=utf-8',
+      'content-length': String(stat.size),
+      'cache-control': 'no-cache',
+      etag,
+    }
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers)
+      res.end()
+      return
+    }
     return readFile(resolved).then((body) => {
-      res.writeHead(200, {
-        'content-type': name.endsWith('.map') ? 'application/json' : 'application/javascript; charset=utf-8',
-        'content-length': String(body.byteLength),
-        'cache-control': 'no-cache',
-        etag,
-      })
-      if (req.method === 'HEAD') {
-        res.end()
-        return
-      }
+      res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
       res.end(body)
     }, () => {
       res.writeHead(404)
@@ -447,17 +451,19 @@ function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCa
     }
     const etag = weakEtag(stat)
     if (revalidated(req, res, etag)) return
+    const headers = {
+      'content-type': mimeFor(resolved),
+      'content-length': String(stat.size),
+      'cache-control': 'no-cache',
+      etag,
+    }
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers)
+      res.end()
+      return
+    }
     readFile(resolved).then((body) => {
-      res.writeHead(200, {
-        'content-type': mimeFor(resolved),
-        'content-length': String(body.byteLength),
-        'cache-control': 'no-cache',
-        etag,
-      })
-      if (req.method === 'HEAD') {
-        res.end()
-        return
-      }
+      res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
       res.end(body)
     }, () => {
       res.writeHead(404)

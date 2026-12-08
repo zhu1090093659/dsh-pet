@@ -69,19 +69,29 @@ function StatusOrnament(props: { decoration: DecorationView; phase: ActivityPhas
     let index = segment.from
     let elapsed = 0
     let last = performance.now()
+    const safeDuration = (frameIndex: number): number => {
+      const raw = decoration.durations[frameIndex]
+      return typeof raw === 'number' && Number.isFinite(raw) && raw >= 1 ? raw : 120
+    }
+    let cycleDuration = 0
+    for (let i = segment.from; i <= segment.to; i += 1) cycleDuration += safeDuration(i)
     const tick = (): void => {
       const now = performance.now()
-      const delta = now - last
+      const delta = Math.max(0, now - last)
       last = now
       elapsed += delta
-      let duration = decoration.durations[index] ?? 120
+      if (decoration.loop && cycleDuration > 0 && elapsed >= cycleDuration) {
+        elapsed %= cycleDuration
+      }
+      let duration = safeDuration(index)
       if (elapsed >= duration) {
-        do {
+        while (elapsed >= duration) {
           elapsed -= duration
           if (index < segment.to) index += 1
           else if (decoration.loop) index = segment.from
-          duration = decoration.durations[index] ?? 120
-        } while (elapsed >= duration)
+          else { elapsed = 0; break }
+          duration = safeDuration(index)
+        }
         el.style.backgroundPosition = position(index)
       }
       if (!decoration.loop && index === segment.to) return

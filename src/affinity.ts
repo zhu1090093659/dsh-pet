@@ -139,12 +139,19 @@ export function affinityViewOf(
     pets: state.pets,
     feeds: state.feeds,
     turns: state.turns,
-    petCooldown: nowMs - state.lastPetAt < config.petCooldownMs,
-    feedCooldown: nowMs - state.lastFeedAt < config.feedCooldownMs,
+    petCooldown: isOnCooldown(nowMs, state.lastPetAt, config.petCooldownMs),
+    feedCooldown: isOnCooldown(nowMs, state.lastFeedAt, config.feedCooldownMs),
   }
 }
 
+function isOnCooldown(nowMs: number, lastAt: number, cooldownMs: number): boolean {
+  if (lastAt === 0 || !Number.isFinite(nowMs) || !Number.isFinite(lastAt)) return false
+  const elapsed = nowMs - lastAt
+  return elapsed >= 0 && elapsed < cooldownMs
+}
+
 function clamp(points: number): number {
+  if (!Number.isFinite(points)) return 0
   return Math.min(AFFINITY_MAX, Math.max(0, points))
 }
 
@@ -161,7 +168,7 @@ export function applyInteraction(
 ): InteractionOutcome {
   const next = { ...state }
   if (kind === 'pet') {
-    if (state.lastPetAt !== 0 && nowMs - state.lastPetAt < config.petCooldownMs) {
+    if (isOnCooldown(nowMs, state.lastPetAt, config.petCooldownMs)) {
       next.petRejects += 1
       return {
         affinity: next,
@@ -170,18 +177,19 @@ export function applyInteraction(
         accepted: false,
       }
     }
+    const basePoints = clamp(state.points)
     next.lastPetAt = nowMs
     next.pets += 1
-    next.points = clamp(state.points + config.petReward)
+    next.points = clamp(basePoints + config.petReward)
     return {
       affinity: next,
-      delta: config.petReward,
+      delta: next.points - basePoints,
       reaction: countedRemark('pet', state.pets),
       accepted: true,
     }
   }
   if (kind === 'feed') {
-    if (state.lastFeedAt !== 0 && nowMs - state.lastFeedAt < config.feedCooldownMs) {
+    if (isOnCooldown(nowMs, state.lastFeedAt, config.feedCooldownMs)) {
       next.feedRejects += 1
       return {
         affinity: next,
@@ -190,12 +198,13 @@ export function applyInteraction(
         accepted: false,
       }
     }
+    const basePoints = clamp(state.points)
     next.lastFeedAt = nowMs
     next.feeds += 1
-    next.points = clamp(state.points + config.feedReward)
+    next.points = clamp(basePoints + config.feedReward)
     return {
       affinity: next,
-      delta: config.feedReward,
+      delta: next.points - basePoints,
       reaction: countedRemark('feed', state.feeds),
       accepted: true,
     }

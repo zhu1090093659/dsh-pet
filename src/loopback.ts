@@ -41,10 +41,19 @@ export function isLoopbackHostname(hostname: string): boolean {
  * header, plus browser same-origin markers. The socket address is
  * authoritative; X-Forwarded-For is never trusted.
  */
+export function isProxiedRequest(request: IncomingMessage): boolean {
+  return request.headers['cf-connecting-ip'] !== undefined
+    || request.headers['x-forwarded-for'] !== undefined
+    || request.headers['forwarded'] !== undefined
+    || request.headers['x-real-ip'] !== undefined
+    || request.headers['true-client-ip'] !== undefined
+}
+
 export function isLoopbackRequest(request: IncomingMessage): boolean {
   if (!isLoopbackAddress(request.socket.remoteAddress)) return false
+  if (isProxiedRequest(request)) return false
   const host = request.headers.host
-  if (typeof host !== 'string') return false
+  if (typeof host !== 'string' || host.length === 0 || /[\s@/\\?#]/.test(host)) return false
   let hostUrl: URL
   try {
     hostUrl = new URL('http://' + host)
