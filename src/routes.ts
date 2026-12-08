@@ -236,40 +236,61 @@ function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps): 
     const cap = rest.length === 1 && rest[0] === MANIFEST_FILE
       ? caps.manifest
       : IMAGE_EXTENSIONS.has(extensionOf(rel)) ? caps.image : caps.model
-    let stat: ReturnType<typeof statSync>
-    try {
-      stat = statSync(resolved)
-      if (stat.size > cap) {
-        res.writeHead(413)
-        res.end()
-        return
-      }
-    } catch {
-      res.writeHead(404)
-      res.end()
-      return
-    }
-    const etag = weakEtag(stat)
-    if (revalidated(req, res, etag)) return
-    const headers = {
-      'content-type': mimeFor(resolved),
-      'content-length': String(stat.size),
-      'cache-control': 'no-cache',
-      etag,
-    }
-    if (req.method === 'HEAD') {
-      res.writeHead(200, headers)
-      res.end()
-      return
-    }
-    return readFile(resolved).then((body) => {
-      res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
-      res.end(body)
-    }, () => {
-      res.writeHead(404)
-      res.end()
-    })
+    return sendStaticFile(req, res, resolved, cap, mimeFor(resolved))
   }) as WebRoute['handler']
+}
+
+const decorationServableCache = new WeakMap<readonly string[], Set<string>>()
+
+function isServableDecoration(servable: readonly string[], rel: string): boolean {
+  let cached = decorationServableCache.get(servable)
+  if (cached === undefined) {
+    cached = new Set(servable)
+    decorationServableCache.set(servable, cached)
+  }
+  return cached.has(rel)
+}
+
+function sendStaticFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  resolved: string,
+  cap: number,
+  contentType: string,
+): Promise<void> | undefined {
+  let stat: ReturnType<typeof statSync>
+  try {
+    stat = statSync(resolved)
+    if (stat.size > cap) {
+      res.writeHead(413)
+      res.end()
+      return undefined
+    }
+  } catch {
+    res.writeHead(404)
+    res.end()
+    return undefined
+  }
+  const etag = weakEtag(stat)
+  if (revalidated(req, res, etag)) return undefined
+  const headers = {
+    'content-type': contentType,
+    'content-length': String(stat.size),
+    'cache-control': 'no-cache',
+    etag,
+  }
+  if (req.method === 'HEAD') {
+    res.writeHead(200, headers)
+    res.end()
+    return undefined
+  }
+  return readFile(resolved).then((body) => {
+    res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
+    res.end(body)
+  }, () => {
+    res.writeHead(404)
+    res.end()
+  })
 }
 
 export const PET_RUNTIME_PREFIX = PET_API_PREFIX + '/runtime'
@@ -330,39 +351,13 @@ function runtimeHandler(ctx: Context, roots: { runtimeDir: string; vendorDir: st
       res.end()
       return
     }
-    let stat: ReturnType<typeof statSync>
-    try {
-      stat = statSync(resolved)
-      if (stat.size > PET_RUNTIME_CAP) {
-        res.writeHead(413)
-        res.end()
-        return
-      }
-    } catch {
-      res.writeHead(404)
-      res.end()
-      return
-    }
-    const etag = weakEtag(stat)
-    if (revalidated(req, res, etag)) return
-    const headers = {
-      'content-type': name.endsWith('.map') ? 'application/json' : 'application/javascript; charset=utf-8',
-      'content-length': String(stat.size),
-      'cache-control': 'no-cache',
-      etag,
-    }
-    if (req.method === 'HEAD') {
-      res.writeHead(200, headers)
-      res.end()
-      return
-    }
-    return readFile(resolved).then((body) => {
-      res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
-      res.end(body)
-    }, () => {
-      res.writeHead(404)
-      res.end()
-    })
+    return sendStaticFile(
+      req,
+      res,
+      resolved,
+      PET_RUNTIME_CAP,
+      name.endsWith('.map') ? 'application/json' : 'application/javascript; charset=utf-8',
+    )
   }) as WebRoute['handler']
 }
 
@@ -423,7 +418,7 @@ function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCa
       rest.push(decoded)
     }
     const rel = rest.join('/')
-    if (!entry.servable.includes(rel)) {
+    if (!isServableDecoration(entry.servable, rel)) {
       res.writeHead(404)
       res.end()
       return
@@ -436,39 +431,7 @@ function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCa
       return
     }
     const cap = rel === 'decoration.json' ? caps.manifest : caps.image
-    let stat: ReturnType<typeof statSync>
-    try {
-      stat = statSync(resolved)
-      if (stat.size > cap) {
-        res.writeHead(413)
-        res.end()
-        return
-      }
-    } catch {
-      res.writeHead(404)
-      res.end()
-      return
-    }
-    const etag = weakEtag(stat)
-    if (revalidated(req, res, etag)) return
-    const headers = {
-      'content-type': mimeFor(resolved),
-      'content-length': String(stat.size),
-      'cache-control': 'no-cache',
-      etag,
-    }
-    if (req.method === 'HEAD') {
-      res.writeHead(200, headers)
-      res.end()
-      return
-    }
-    readFile(resolved).then((body) => {
-      res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
-      res.end(body)
-    }, () => {
-      res.writeHead(404)
-      res.end()
-    })
+    void sendStaticFile(req, res, resolved, cap, mimeFor(resolved))
   }
 }
 

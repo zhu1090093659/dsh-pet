@@ -450,7 +450,7 @@ export function PetSprite(props: PetSpriteProps): ReactPortal {
       setFacingRight(direction === 'right')
       walkTargetRef.current = current
       const step = (now: number): void => {
-        const t = Math.min(1, (now - startedAt) / duration)
+        const t = Math.min(1, Math.max(0, (now - startedAt) / duration))
         const next = {
           right: current.right + (target.right - current.right) * t,
           bottom: current.bottom + (target.bottom - current.bottom) * t,
