@@ -29,3 +29,5 @@ strategy, or an on-disk/wire format — or any decision a maintainer may reasona
 revisit. Before changing an existing subsystem, search `implemented/` for the
 note that owns the decision and review its rejected alternatives. Update the
 owning note rather than writing a duplicate.
+
+> Historical unreferenced notes under `implemented/` were pruned from the working tree to reduce tracked bulk; recover any prior record via `git show bd14dbe:<path>`.
