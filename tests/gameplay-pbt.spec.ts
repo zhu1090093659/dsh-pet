@@ -16,11 +16,8 @@ function mulberry32(seed: number): () => number {
 
 const MANIFEST: PetGameplayManifest = {
   stats: {
-    mood: { label: 'Mood', max: 100, initial: 80, decayPerMinute: 2, idleDecayPerMinute: 1 },
-    energy: { label: 'Energy', max: 100, initial: 90, decayPerMinute: 1.5, workingDecayPerMinute: 3 },
-  },
-  currencies: {
-    coins: { label: 'Coins' },
+    mood: { max: 100, initial: 80, decayPerMinute: 2, idleDecayPerMinute: 1 },
+    energy: { max: 100, initial: 90, decayPerMinute: 1.5, workingDecayPerMinute: 3 },
   },
   passiveIncome: {
     currency: 'coins',
@@ -29,6 +26,7 @@ const MANIFEST: PetGameplayManifest = {
   },
   modes: {
     rest: {
+      state: 'rest',
       label: 'Rest',
       restore: { stat: 'energy', amount: 4, intervalMs: 15_000 },
     },
@@ -125,10 +123,18 @@ describe('pet gameplay semigroup and clamping properties', () => {
     for (const image of unsafeImages) {
       const errors: string[] = []
       parseGameplayManifest({
-        currencies: { coins: { label: 'Coins' } },
-        shop: [{ id: 'treat', label: 'Treat', price: 10, currency: 'coins', image }],
+        shop: { items: [{ id: 'treat', label: 'Treat', price: 10, currency: 'coins', image }] },
       }, { stateNames: new Set(['idle']), error: (msg) => { errors.push(msg) } })
-      expect(errors.length, `expected rejection for image=${JSON.stringify(image)}`).toBeGreaterThan(0)
+      expect(
+        errors.some(msg => msg.includes('gameplay.shop.treat.image')),
+        `expected image rejection for ${JSON.stringify(image)}, got ${JSON.stringify(errors)}`,
+      ).toBe(true)
     }
+    const okErrors: string[] = []
+    const ok = parseGameplayManifest({
+      shop: { items: [{ id: 'treat', label: 'Treat', price: 10, currency: 'coins', image: 'frames/treat.png', effects: [{ currency: 'coins', amount: 1 }] }] },
+    }, { stateNames: new Set(['idle']), error: (msg) => { okErrors.push(msg) } })
+    expect(okErrors).toEqual([])
+    expect(ok?.shop?.items[0]?.image).toBe('frames/treat.png')
   })
 })

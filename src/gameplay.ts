@@ -597,16 +597,18 @@ export function parseGameplayManifest(raw: unknown, hooks: GameplayParseHooks): 
           currency: itemRaw.currency,
         }
         if (itemRaw.image !== undefined) {
-          const validImage = typeof itemRaw.image === 'string'
-            && itemRaw.image !== ''
-            && !itemRaw.image.startsWith('/')
-            && !itemRaw.image.includes('\\')
-            && !itemRaw.image.includes(':')
-            && ![...itemRaw.image].some(ch => ch.charCodeAt(0) < 0x20)
-            && !itemRaw.image.split('/').some(seg => seg === '' || seg === '.' || seg === '..')
-          if (!validImage) {
+          const rawImage = itemRaw.image
+          if (
+            typeof rawImage !== 'string'
+            || rawImage === ''
+            || rawImage.startsWith('/')
+            || rawImage.includes('\\')
+            || rawImage.includes(':')
+            || [...rawImage].some(ch => ch.charCodeAt(0) < 0x20)
+            || rawImage.split('/').some(seg => seg === '' || seg === '.' || seg === '..')
+          ) {
             fail('gameplay.shop.' + itemRaw.id + '.image must be a safe manifest-relative frame path')
-          } else item.image = itemRaw.image
+          } else item.image = rawImage
         }
         const effects = parseEffects(itemRaw.effects, 'gameplay.shop.' + itemRaw.id + '.effects', stats, hooks)
         if (effects !== undefined) item.effects = effects
