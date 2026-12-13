@@ -38,7 +38,7 @@ function fixtureRegistry(): PetRegistry {
   }
 }
 
-declare module '@deepseek-ai/dsh-session' {
+declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     'activity/status': {
       phase: string
