@@ -76,3 +76,34 @@ git log --no-merges --format='%h %ad %s' --date=short --grep='^fix' -i | wc -l
 - 合计 5 个新文件、20 条属性用例；均使用 `tests/support/pbt.ts` 的 `forAll` / `arb`，固定 seed，失败时自动 shrinking。
 
 反例记录：当前 HEAD 未发现可复现的历史 bug，`counterexample` 为 0。
+
+## 本轮新增修复（Lead，提交 021b67b）
+
+以下 22 条为隐式不变量审计（`benchmarks/pet/invariant-register.md`）发现的反例及 1 条扫描 URL 编码缺陷，全部已修复并由 `tests/counterexample-pbt.spec.ts` 的属性测试回归覆盖（25 条用例，固定 seed、自动 shrinking）。
+
+| 缺陷 | 源位置 | 修复提交 | 属性测试证据 |
+| --- | --- | --- | --- |
+| `settleTreatGrants` 对非法配置（0/NaN/负数）产出 NaN/Infinity/负库存 | `src/treats.ts` | 021b67b | 「operator settling treats keeps every ledger field finite and bounded for arbitrary configs and inputs」 |
+| `consumeTreat(0.5)` 产出负库存、`loadPetPersist` 保留小数库存 | `src/treats.ts`、`src/persist.ts` | 021b67b | 「operator consuming an arbitrary treat stock never yields a negative or non-finite balance」「operator loading a persisted file with array maps ignores them instead of importing numeric keys」 |
+| `RemarkPicker.pickAt`/ledger reaction 对非有限计数返回 undefined | `src/remarks.ts`、`src/ledger.ts`、`src/affinity.ts` | 021b67b | 「operator interacting with corrupt affinity counters still gets a defined reaction and finite state」 |
+| `normalizePetRemarks` 先 trim 后 slice 留下尾部空白、不幂等 | `src/remarks.ts` | 021b67b | 「operator normalizing arbitrary remark lines is idempotent and free of edge whitespace」 |
+| `loadPetPersist` 把 names/skins/gameplay 数组当作映射导入下标键 | `src/persist.ts` | 021b67b | 「operator loading a persisted file with array maps ignores them instead of importing numeric keys」 |
+| `loadPetPersist` 名字截断尾部空格导致 save/load 不幂等 | `src/persist.ts` | 021b67b | 「operator round-tripping an overlong persisted name is idempotent and drops the cut trailing space」 |
+| `grantTreats`/`spendTreats` 对 NaN/Infinity/小数金额写入非有限库存 | `src/ledger.ts` | 021b67b | 「operator mutating treat stock with arbitrary amounts never stores non-finite values」「operator rewarding a turn with non-finite turn numbers or clocks is ignored」 |
+| `parseGameplayManifest` 报告错误后仍可返回部分对象 | `src/gameplay.ts` | 021b67b | 「operator parsing arbitrary gameplay objects gets undefined whenever any error is reported」 |
+| `step/start` 不清 `testCalls` 导致上一 step 的测试调用残留 | `src/event-projection.ts` | 021b67b | 「operator starting a new step drops stale test call ids from the previous step」 |
+| `parseSequences` 接受非 `PetAnimation` 字符串 | `src/manifest-v2.ts` | 021b67b | 「operator parsing arbitrary sequence animation arrays keeps only all-known animations」 |
+| 目录帧比较器非传递，顺序依赖 readdir 返回顺序 | `src/registry.ts` | 021b67b | 「operator scanning a mixed numeric and named frame directory gets a deterministic total order」 |
+| built-in 资产缓存指纹未覆盖帧目录/model3/spritesheet 变化 | `src/registry.ts` | 021b67b | 「operator adding a frame file after a built-in frames2d scan sees it on the next load」「operator editing a built-in live2d model closure sees the new references on the next load」 |
+| decoration durations 先 filter 再比长度，错长数组静默通过并移位 | `src/decoration.ts` | 021b67b | 「operator parsing arbitrary decoration durations accepts only an exact-length all-valid array」 |
+| model3 `FileReferences`/`Motions` 数组被当空闭包或按下标分组，非数组 `Textures` 静默忽略 | `src/model3.ts` | 021b67b | 「operator collecting references from arbitrary array FileReferences gets an error instead of an empty closure」「operator collecting references from malformed Textures or Motions containers gets errors」 |
+| `mergeVoicePacks` 对 whispers 浅合并，丢失前一层未声明的 categories/results 子键 | `src/voice-pack.ts` | 021b67b | 「operator merging voice packs keeps every whisper category and result key with later layers winning」 |
+| panel stats 先按 160 校验再截 80，切出悬挂 `{` | `src/voice-pack.ts` | 021b67b | 「operator normalizing long panel stats and labels never leaves an unterminated placeholder」 |
+| `looksLikeTestTool` 对 grep/read 等非命令参数中的测试关键词误报 | `src/chatter.ts` | 021b67b | 「operator searching for a test command in grep patterns is not classified as running tests」 |
+| 合成 pet.json 未受 `assetCaps.manifest` 约束 | `src/routes.ts` | 021b67b | 「operator requesting a synthesized pet manifest larger than the manifest cap gets 413」 |
+| `setConfig`/`applySettingsSection` 对 NaN/Infinity 传播为 NaN 显示值 | `src/service.ts` | 021b67b | 「operator configuring display values with non-finite numbers keeps every clamped field finite」 |
+| work-tick-gate reset 用哨兵 0，注入时钟 now < window 时仍拒绝 | `src/client/work-tick-gate.ts` | 021b67b | 「operator resetting the work tick gate allows the next tick on any finite clock epoch」 |
+| frames2d `validateConfig` 接受 Infinity/1e400 duration | `src/client/renderers/frames2d.ts` | 021b67b | 「operator validating arbitrary frames2d durations rejects non-finite and over-range values」 |
+| frames2d/商店资产 URL 未按段编码，含 `%`/空格/Unicode 的帧无法经路由回取 | `src/registry.ts` | 021b67b | 「operator requesting every frames2d frame URL gets the frame bytes even for space, percent and unicode names」 |
+
+本轮修复统计：22 条缺陷，22 条属性回归映射（`tests/counterexample-pbt.spec.ts` 共 25 条用例，含 4 条纯属性/幂等补充断言），当前无遗留 counterexample。

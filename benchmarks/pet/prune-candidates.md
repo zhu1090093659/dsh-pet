@@ -276,3 +276,30 @@ grep -n -A4 '"pet"' /home/zcl/code/dsh-web/market-inputs.lock.json
 # npm files 白名单
 sed -n '/"files"/,/]/p' package.json
 ```
+
+## 本轮已执行删减（Lead，提交 4a13aa9）
+
+按候选表执行了零行为风险项与测试脚手架合并：
+
+| 候选 | 执行内容 | 净变化 |
+| --- | --- | ---: |
+| 1 | 删除 `src/affinity.ts` 未引用导出 `AFFINITY_RANKS_EN` | -11 |
+| 4 | 删除 `src/registry.ts` perf 重构后未引用的本地 `assetUrl` | -4 |
+| 5 | 删除 `src/client/locales.ts` 未引用键 `pet.state.loading`/`pet.state.error`（zh/en 各 2 条） | -4 |
+| 6 | 清理 4 处未使用 import 说明符（两个 scripts 测试、`src/client/index.ts`、`src/index.test.ts`） | 0 |
+| 10 | `tests/service-enabled.spec.ts` 45 个用例的 `Context`/tempDir/finally 清理脚手架抽为 `withService` 帮助函数，断言、标题与用例数不变 | -171 |
+| 合计 | `git show --stat 4a13aa9`：8 files changed, 106 insertions(+), 299 deletions(-) | -193 |
+
+执行后复核：`pnpm typecheck`、`pnpm test`（68 files / 806 tests passed）、`node --test scripts/dsh-pet-migrate-v2.test.mjs scripts/dsh-pet.test.mjs`（22 passed）、`pnpm build` 全部通过；`node benchmarks/pet/run.mjs` 性能结果见 `after.json`。
+
+未执行项与原因：
+- 候选 2（`secretField`）：保留。审计后新增的 `tests/invariants-client.spec.ts` 直接导入并测试该函数，不再是未引用导出。
+- 候选 3（`src/http.ts` 两个未引用导出）：跳过。该文件头明确标注为 `shared/host/http.ts` 的生成副本且要求不手改；修改需回到 dsh-web shared 源并重新同步。
+- 候选 7-9、11-13（共享 helper/常量/测试 server 样板，合计约 81 行）：未执行；均为零行为风险的卫生项，留给后续维护批次，不影响 50% 结论。
+- 候选 14-16（legacy 兼容层约 465 行）与候选 17（docs/pr-evidence 2,703 行）、候选 18（baseline.json 386 行）：需产品/文档/维护决定，未执行。
+- 候选 19-20（CSS 同文件重复声明合并、vendored legacy 安全/挂载副本）：高风险或需上游协同，未执行。
+
+行数口径复核（`git ls-files` + 逐文件换行计数，HEAD 4a13aa9）：
+- 8c877ec 基线：1,319,294 全量 / 38,925 文本 / 29,589 代码（3,834 文件）。
+- 4a13aa9 执行后：1,326,020 全量 / 45,651 文本 / 34,481 代码（3,854 文件）。文本/代码增长来自本轮新增的 13 个属性/不变量/静态缓存测试与 pbt helper 文件、基准套件及审计矩阵/登记册文档；纯删减提交 4a13aa9 自身净 -193 行。
+- 50% 结论不变：全量口径不删内置宠物二进制资产则删光全部文本+PNG 仍差 616,834 行；文本口径删光全部测试仍差 5,758 行（再删光 docs/.agents/benchmarks 仍差 470 行）；代码口径删光全部测试后仍超一半 598 行。
