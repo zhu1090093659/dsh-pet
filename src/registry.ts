@@ -58,11 +58,6 @@ function finiteInt(value: unknown, fallback: number, max: number): number {
     : fallback
 }
 
-function assetUrl(prefix: string, id: string, file: string): string {
-  const path = file.split('/').filter(segment => segment !== '').join('/')
-  return prefix + '/' + encodeURIComponent(id) + '/' + path
-}
-
 function encodeAssetRel(rel: string): string {
   return rel.split('/').map(segment => encodeURIComponent(segment)).join('/')
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Config, PET_FORM_DEFAULTS, petSettingsSection, type PetFormConfig } from './index.ts'
+import { Config, petSettingsSection, type PetFormConfig } from './index.ts'
 
 function plain(config: ReturnType<typeof Config>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(config).map(([field, value]) => {

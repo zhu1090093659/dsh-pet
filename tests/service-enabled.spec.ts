@@ -210,13 +210,20 @@ function activity(
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), 'dsh-pet-spec-'))
 }
+async function withService(run: (ctx: Context, dir: string) => Promise<void> | void): Promise<void> {
+  const ctx = new Context()
+  const dir = tempDir()
+  try {
+    await run(ctx, dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
 
 describe('PetService (rc.6 session events)', () => {
   it('stops consuming session events while disabled and resumes on re-enable', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { enabled: false, persistDir: dir })
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
       expect((await service.state()).animation).toBe('idle')
@@ -231,16 +238,12 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/event', session, turnEnd(2, { kind: 'completed' }, 3))
       expect(await service.state()).toMatchObject({ animation: 'idle', phase: 'idle', sessionActive: false })
       expect((await service.state()).affinity.turns).toBe(1)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('does not restore in-flight activity whose terminal event was missed while disabled', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('stale')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, toolCall(1, 1, 'call-stale', 'shell', 1))
       expect(await service.state()).toMatchObject({
@@ -257,16 +260,12 @@ describe('PetService (rc.6 session events)', () => {
       expect(reopened).toMatchObject({ animation: 'idle', phase: 'idle', sessionActive: false })
       expect(reopened.bubble).toBeUndefined()
       expect(reopened.sessions).toEqual([])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('projects the full official work sequence onto animations and bubbles', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
 
       ctx.emit('session/event', session, turnStart(1, 1))
@@ -299,16 +298,12 @@ describe('PetService (rc.6 session events)', () => {
 
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 8))
       expect(await service.state()).toMatchObject({ animation: 'jumping', bubble: '完成啦' })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('whispers a thinking line on a reasoning stream, then expires it', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('agent/assistant-stream', assistantChunk(session, 1, 1, {
         type: 'reasoning-delta', index: 0, text: '这里有个错误要修',
@@ -328,16 +323,12 @@ describe('PetService (rc.6 session events)', () => {
       } finally {
         clock.mockRestore()
       }
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('whispers the writing category on a text stream and stays quiet on empty chunks', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('agent/assistant-stream', assistantChunk(session, 1, 1, {
         type: 'text-delta', index: 0, text: '在整理回复',
@@ -349,16 +340,12 @@ describe('PetService (rc.6 session events)', () => {
         type: 'text-delta', index: 0, text: '',
       }, 2))
       expect((await service.state()).sessions?.[0]?.whisper).toBe(WHISPER_CATEGORY_POOLS.writing[0])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('keeps parallel tool activity visible and surfaces a failed result', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, toolCall(1, 1, 'call-1', 'shell', 1))
       ctx.emit('session/event', session, toolCall(1, 1, 'call-2', 'search', 2))
@@ -385,17 +372,13 @@ describe('PetService (rc.6 session events)', () => {
         animation: 'failed',
         bubble: '工具闹脾气了，哄哄它',
       })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('uses the latest meaningful event for the global display and rewards every session', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('s-a')
     const sessionB = makeSession('s-b')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
 
       ctx.emit('agent/assistant-stream', assistantChunk(sessionA, 1, 1, {
@@ -432,17 +415,13 @@ describe('PetService (rc.6 session events)', () => {
       expect((await service.state()).affinity.turns).toBe(2)
       ctx.emit('session/disposed', sessionA)
       expect(await service.state()).toMatchObject({ animation: 'idle', sessionActive: false })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('renders concurrent sessions as separate bubbles, most recent first', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('s-a')
     const sessionB = makeSession('s-b')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
 
       ctx.emit('agent/assistant-stream', assistantChunk(sessionA, 1, 1, {
@@ -482,17 +461,13 @@ describe('PetService (rc.6 session events)', () => {
       view = await service.state()
       expect(view.sessions).toEqual([])
       expect(view).toMatchObject({ animation: 'idle', sessionActive: false })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('leads the bubble stack with the GUI current session when reported', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('s-a')
     const sessionB = makeSession('s-b')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
 
       ctx.emit('agent/assistant-stream', assistantChunk(sessionA, 1, 1, {
@@ -506,17 +481,13 @@ describe('PetService (rc.6 session events)', () => {
       expect((await service.state('s-a')).sessions?.map(session => session.sessionId)).toEqual(['s-a', 's-b'])
       expect((await service.state('s-b')).sessions?.map(session => session.sessionId)).toEqual(['s-b', 's-a'])
       expect((await service.state('s-missing')).sessions?.map(session => session.sessionId)).toEqual(['s-b', 's-a'])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('attaches each session whisper to its own bubble', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('s-a')
     const sessionB = makeSession('s-b')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
 
       ctx.emit('session/event', sessionA, toolCall(1, 1, 'call-a', 'search', 1))
@@ -528,56 +499,44 @@ describe('PetService (rc.6 session events)', () => {
       expect(view.sessions?.[0]).toMatchObject({ sessionId: 's-a', whisper: WHISPER_CATEGORY_POOLS.reading[0] })
       expect(view.sessions?.[1]).toMatchObject({ sessionId: 's-b', whisper: WHISPER_CATEGORY_POOLS.thinking[0] })
       expect((view as { whisper?: string }).whisper).toBeUndefined()
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('wakes the test-green whisper only from a test tool result', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s-green')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, toolCall(1, 1, 'call-t', 'run_code', 1, '{"command":"npm test"}'))
       vi.setSystemTime(10_000)
       ctx.emit('session/event', session, toolResult(1, 1, 'call-t', 2))
       const view = await service.state()
       expect(view.sessions?.[0]?.whisper).toBe(WHISPER_RESULT_POOLS.pass[0])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-      vi.useRealTimers()
-    }
+    })
+    vi.useRealTimers()
   })
 
   it('wakes the error whisper only from a failed tool result', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s-fail')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, toolCall(1, 1, 'call-f', 'bash', 1, '{"command":"node server.js"}'))
       vi.setSystemTime(10_000)
       ctx.emit('session/event', session, toolResult(1, 1, 'call-f', 2, true))
       const view = await service.state()
       expect(view.sessions?.[0]?.whisper).toBe(WHISPER_RESULT_POOLS.fail[0])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-      vi.useRealTimers()
-    }
+    })
+    vi.useRealTimers()
   })
 
   it('wakes the completion whisper only on a completed turn', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s-done')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
       const view = await service.state()
@@ -586,19 +545,15 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/event', session, turnEnd(2, { kind: 'error', error: { message: 'boom', code: 'UNKNOWN' } }, 2))
       const failed = await service.state()
       expect(failed.sessions?.[0]?.whisper).toBe(WHISPER_RESULT_POOLS.fail[0])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-      vi.useRealTimers()
-    }
+    })
+    vi.useRealTimers()
   })
 
   it('keeps subagent sessions out of the bubble stack while they still drive the display', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('s-a')
     const sessionB = makeSession('s-b')
     const child = makeSubagentSession('s-child', 's-b')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
 
       ctx.emit('agent/assistant-stream', assistantChunk(sessionA, 1, 1, {
@@ -620,33 +575,25 @@ describe('PetService (rc.6 session events)', () => {
         },
       ])
       expect(view.sessions?.some(entry => entry.sessionId === 's-child')).toBe(false)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('falls back to the single display bubble when only subagent sessions are active', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const child = makeSubagentSession('s-child', 's-parent')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', child, toolCall(1, 1, 'call-c', 'run_code', 1))
 
       const view = await service.state()
       expect(view.sessions ?? []).toEqual([])
       expect(view).toMatchObject({ animation: 'running-right', bubble: '正在使用 run_code' })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('falls back to the most recent remaining session when the display session is disposed', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('s-a')
     const sessionB = makeSession('s-b')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('agent/assistant-stream', assistantChunk(sessionA, 1, 1, {
         type: 'reasoning-delta', index: 0, text: 'A',
@@ -663,15 +610,11 @@ describe('PetService (rc.6 session events)', () => {
           whisper: WHISPER_CATEGORY_POOLS.thinking[0],
         },
       ])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('caps simultaneous session bubbles at MAX_SESSION_BUBBLES, dropping the oldest', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       for (let index = 0; index < 14; index++) {
         const session = makeSession('s-' + index)
@@ -682,15 +625,11 @@ describe('PetService (rc.6 session events)', () => {
       expect(view.sessions?.some(entry => entry.sessionId === 's-0')).toBe(false)
       expect(view.sessions?.some(entry => entry.sessionId === 's-1')).toBe(false)
       expect(view.sessions?.[0]?.sessionId).toBe('s-13')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("speaks the selected pet's custom remarks and falls back to built-ins per slot", async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       await service.setPetId('otter')
       const otterPet = await service.interact('pet')
@@ -701,17 +640,13 @@ describe('PetService (rc.6 session events)', () => {
       await service.setPetId('whale-girl')
       const whalePet = await service.interact('pet')
       expect(whalePet.reaction).toBe('摸过头啦，让鲸鱼娘歇口气～')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('evicts ledger bookkeeping when a session is disposed so a reused id re-awards', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('reuse')
     const sessionB = makeSession('reuse')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
 
       ctx.emit('session/event', sessionA, turnEnd(1, { kind: 'completed' }, 1))
@@ -720,16 +655,12 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/disposed', sessionA)
       ctx.emit('session/event', sessionB, turnEnd(1, { kind: 'completed' }, 2))
       expect((await service.state()).affinity.turns).toBe(2)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('clears an aborted turn without rewarding it', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, toolCall(1, 1, 'call-1', 'grep', 1))
       ctx.emit('session/event', session, turnEnd(1, {
@@ -741,17 +672,13 @@ describe('PetService (rc.6 session events)', () => {
       expect(view.sessions ?? []).toEqual([])
       expect(view.affinity.turns).toBe(0)
       expect(view.treats.stocked).toBe(0)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('drops the bubble of a stopped session while concurrent sessions keep theirs', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const sessionA = makeSession('s-a')
     const sessionB = makeSession('s-b')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', sessionA, toolCall(1, 1, 'call-a', 'grep', 1))
       ctx.emit('session/event', sessionB, toolCall(1, 1, 'call-b', 'shell', 1))
@@ -768,16 +695,12 @@ describe('PetService (rc.6 session events)', () => {
       expect(view).toMatchObject({ animation: 'idle' })
       expect(view.bubble).toBeUndefined()
       expect(view.affinity.turns).toBe(0)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('projects unsuccessful terminal reasons without rewarding them', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       const cases: Array<{
         reason: TurnEndReason
@@ -805,19 +728,15 @@ describe('PetService (rc.6 session events)', () => {
         expect(await service.state()).toMatchObject(entry.expected)
       }
       expect((await service.state()).affinity.turns).toBe(0)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('expires failed session bubbles while other sessions remain active', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const failed = makeSession('failed')
     const active = makeSession('active')
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', failed, turnEnd(1, {
         kind: 'error', error: { message: 'boom', code: 'UNKNOWN' },
@@ -843,17 +762,13 @@ describe('PetService (rc.6 session events)', () => {
           whisper: WHISPER_CATEGORY_POOLS.reading[0],
         },
       ])
-    } finally {
-      vi.useRealTimers()
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
+    vi.useRealTimers()
   })
 
   it('counts each completed turn once and grants a work treat per 30 turns', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       for (let turn = 1; turn <= 30; turn++) {
         ctx.emit('session/event', session, turnEnd(turn, { kind: 'completed' }, turn))
@@ -863,17 +778,13 @@ describe('PetService (rc.6 session events)', () => {
       expect(view.affinity.turns).toBe(30)
       expect(view.affinity.points).toBe(30)
       expect(view.treats.stocked).toBe(1)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('keeps legacy activity rewards without double-counting official turns', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const legacySession = makeSession('legacy')
     const officialSession = makeSession('official')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', legacySession, activity('done', 1, '完成啦'))
       ctx.emit('session/event', legacySession, activity('done', 2, '完成啦'))
@@ -883,16 +794,12 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/event', officialSession, turnEnd(1, { kind: 'completed' }, 2))
       ctx.emit('session/event', officialSession, activity('done', 3, '完成啦'))
       expect((await service.state()).affinity.turns).toBe(2)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('keeps official reward deduplication across an enable toggle', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('toggle-dedup')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
       expect((await service.state()).affinity.turns).toBe(1)
@@ -902,16 +809,12 @@ describe('PetService (rc.6 session events)', () => {
       ctx.emit('session/event', session, activity('done', 2, '完成啦'))
 
       expect((await service.state()).affinity.turns).toBe(1)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('feed consumes a work treat and grants +5 affinity inside the 30s cooldown', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       for (let turn = 1; turn <= 30; turn++) {
         ctx.emit('session/event', session, turnEnd(turn, { kind: 'completed' }, turn))
@@ -924,29 +827,21 @@ describe('PetService (rc.6 session events)', () => {
       const second = await service.interact('feed')
       expect(second.delta).toBe(0)
       expect(second.reaction).toContain('吃饱啦')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('refuses to feed on an empty stock without burning anything', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       const res = await service.interact('feed')
       expect(res.delta).toBe(0)
       expect(res.affinity.feeds).toBe(0)
       expect(res.reaction).toContain('没有小鱼干')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('does not settle or write on a read-only state() call (settle removed from view)', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       expect(existsSync(join(dir, 'pet.json'))).toBe(false)
       await service.state()
@@ -954,30 +849,22 @@ describe('PetService (rc.6 session events)', () => {
       expect(loadPetPersist(dir).treats.lastTreatGrantAt).toBe(0)
       await service.state()
       expect(existsSync(join(dir, 'pet.json'))).toBe(false)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('settles the economy on the explicit turn-reward path and writes the anchor', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir })
       expect(existsSync(join(dir, 'pet.json'))).toBe(false)
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
       expect(existsSync(join(dir, 'pet.json'))).toBe(true)
       expect(loadPetPersist(dir).treats.lastTreatGrantAt).toBeGreaterThan(0)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('reports the selected pet identity and the registry list', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       const view = await service.state()
       expect(view.pet.id).toBe('whale-girl')
@@ -986,15 +873,11 @@ describe('PetService (rc.6 session events)', () => {
       const pets = await service.pets()
       expect(pets.map(entry => entry.id)).toEqual(['whale-girl', 'otter'])
       expect(pets[0]!.atlasUrl).toBe('/pet/whale-girl/spritesheet.webp')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('switches pets and keeps an independent name per pet', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       expect((await service.setName('小鲸')).ok).toBe(true)
       expect((await service.state()).name).toBe('小鲸')
@@ -1013,28 +896,20 @@ describe('PetService (rc.6 session events)', () => {
         petId: 'otter',
         names: { 'whale-girl': '小鲸', otter: '阿獭' },
       })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('refuses to switch to an unknown pet', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       const result = await service.setPetId('dragon')
       expect(result.ok).toBe(false)
       expect((await service.state()).pet.id).toBe('whale-girl')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('applies a settings section that selects another pet', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       service.applySettingsSection({
         petId: 'otter',
@@ -1044,46 +919,32 @@ describe('PetService (rc.6 session events)', () => {
         bottom: 20,
       })
       expect((await service.state()).pet.id).toBe('otter')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('falls back to the default pet when the persisted selection is unknown', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       writeFileSync(join(dir, 'pet.json'), JSON.stringify({ petId: 'gone', display: { visible: true, size: 160, right: 24, bottom: 20 } }), 'utf8')
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       expect((await service.state()).pet.id).toBe('whale-girl')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('migrates the legacy flat name onto the selected pet', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       writeFileSync(join(dir, 'pet.json'), JSON.stringify({ name: '泡泡' }), 'utf8')
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       expect((await service.state()).name).toBe('泡泡')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('rejects whitespace-only renames without persisting them', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: fixtureRegistry() })
       const result = await service.setName('   ')
       expect(result.ok).toBe(false)
       expect(service.petName()).toBe('鲸鱼娘')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 })
 
@@ -1108,10 +969,8 @@ describe('voice packs in PetService (pet-center M4, issue #677)', () => {
   }
 
   it('speaks the selected pet pack for status scenes', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, {
         persistDir: dir,
         registry: voicedRegistry('talker', { status: { prepare: ['自定义开工'], done: ['自定义完工'] } }),
@@ -1120,16 +979,12 @@ describe('voice packs in PetService (pet-center M4, issue #677)', () => {
       expect(await service.state()).toMatchObject({ bubble: '自定义开工' })
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 2))
       expect(await service.state()).toMatchObject({ bubble: '自定义完工' })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('re-voices a live session when the pet switches', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const warnings: string[] = []
       const otter = resolvePetManifest({
         id: 'otter',
@@ -1152,31 +1007,23 @@ describe('voice packs in PetService (pet-center M4, issue #677)', () => {
       const other = makeSession('s2')
       ctx.emit('session/event', other, turnEnd(2, { kind: 'completed' }, 2))
       expect(await service.state()).toMatchObject({ bubble: '完成啦' })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('falls back to the global override when the pet carries no pack', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const registry = voicedRegistry('plain', undefined, {
         globalVoice: normalizeVoicePack({ status: { done: ['全局完工'] } }),
       })
       const service = new PetService(ctx, { persistDir: dir, registry })
       ctx.emit('session/event', session, turnEnd(1, { kind: 'completed' }, 1))
       expect(await service.state()).toMatchObject({ bubble: '全局完工' })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('serves the global panel chrome on the pets list (pet over global, per slot)', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const registry = voicedRegistry('plain', { panel: { labels: { feed: '宠物投喂' } } }, {
         globalVoice: normalizeVoicePack({ panel: { labels: { feed: '全局投喂', hide: '全局藏' } } }),
       })
@@ -1192,16 +1039,12 @@ describe('voice packs in PetService (pet-center M4, issue #677)', () => {
       const serviceBare = new PetService(ctxBare, { persistDir: join(dir, 'bare'), registry: registryBare })
       const bare = (await serviceBare.pets()).find(pet => pet.id === 'bare')
       expect(bare!.panel?.labels).toEqual({ hide: '全局藏' })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('revoices whisper categories from the pet voice pack', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
     const session = makeSession('s1')
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, {
         persistDir: dir,
         registry: voicedRegistry('talker', {
@@ -1212,9 +1055,7 @@ describe('voice packs in PetService (pet-center M4, issue #677)', () => {
         type: 'reasoning-delta', index: 0, text: '想想怎么改',
       }, 1))
       expect((await service.state()).sessions?.[0]?.whisper).toBe('自定义思考')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 })
 describe('status decorations in PetService (pet-center M5, #567)', () => {
@@ -1264,34 +1105,24 @@ describe('status decorations in PetService (pet-center M5, #567)', () => {
   }
 
   it('serves the active decoration block by default', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: decorationRegistry() })
       const view = await service.state()
       expect(view.decoration?.id).toBe('whale')
       expect(view.decoration?.entryUrl).toBe('/api/pet/decoration/whale/whale-frames.png')
       expect(view.decoration?.phases.thinking).toEqual({ from: 0, to: 3 })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('hides the decoration when the config switch is off', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: decorationRegistry(), decorationEnabled: false })
       expect((await service.state()).decoration).toBeUndefined()
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it('mirrors the settings-section switch', async () => {
-    const ctx = new Context()
-    const dir = tempDir()
-    try {
+    await withService(async (ctx, dir) => {
       const service = new PetService(ctx, { persistDir: dir, registry: decorationRegistry() })
       service.applySettingsSection({
         visible: true,
@@ -1311,8 +1142,6 @@ describe('status decorations in PetService (pet-center M5, #567)', () => {
         decorationEnabled: true,
       })
       expect((await service.state()).decoration?.id).toBe('whale')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 })
