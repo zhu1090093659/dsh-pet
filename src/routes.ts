@@ -1,5 +1,5 @@
 
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync, type Stats } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -76,6 +76,74 @@ function weakEtag(stat: { size: number; mtimeMs: number }): string {
   return '"' + stat.size.toString(16) + '-' + Math.round(stat.mtimeMs).toString(16) + '"'
 }
 
+const STATIC_CACHE_MAX_BYTES = 64 * 1024 * 1024
+const STATIC_CACHE_MAX_ENTRIES = 512
+const STATIC_CACHE_MAX_ENTRY_BYTES = 16 * 1024 * 1024
+
+interface StaticCacheEntry {
+  resolved: string
+  ino: number
+  size: number
+  mtimeMs: number
+  ctimeMs: number
+  etag: string
+  contentType: string
+  immutable: boolean
+  body: Buffer
+}
+
+const BUILTIN_ASSETS_ROOT = join(petPackageRoot(import.meta.url), 'assets') + sep
+
+function isBuiltinAssetDir(dir: string): boolean {
+  return dir.startsWith(BUILTIN_ASSETS_ROOT)
+}
+
+interface StaticFileCache {
+  get(key: string): StaticCacheEntry | undefined
+  drop(key: string): void
+  put(key: string, entry: StaticCacheEntry): void
+}
+
+function createStaticFileCache(): StaticFileCache {
+  const entries = new Map<string, StaticCacheEntry>()
+  let bytes = 0
+  const drop = (key: string): void => {
+    const existing = entries.get(key)
+    if (existing === undefined) return
+    entries.delete(key)
+    bytes -= existing.body.byteLength
+  }
+  return {
+    get(key) {
+      const entry = entries.get(key)
+      if (entry === undefined) return undefined
+      entries.delete(key)
+      entries.set(key, entry)
+      return entry
+    },
+    drop,
+    put(key, entry) {
+      if (entry.body.byteLength > STATIC_CACHE_MAX_ENTRY_BYTES) return
+      drop(key)
+      entries.set(key, entry)
+      bytes += entry.body.byteLength
+      while (bytes > STATIC_CACHE_MAX_BYTES || entries.size > STATIC_CACHE_MAX_ENTRIES) {
+        const oldest = entries.keys().next().value
+        if (oldest === undefined) break
+        drop(oldest)
+      }
+    },
+  }
+}
+
+function matchesCachedStat(stat: Stats, entry: StaticCacheEntry): boolean {
+  return stat.isFile()
+    && stat.ino === entry.ino
+    && stat.size === entry.size
+    && stat.mtimeMs === entry.mtimeMs
+    && stat.ctimeMs === entry.ctimeMs
+}
+
 function revalidated(req: IncomingMessage, res: ServerResponse, etag: string): boolean {
   if (req.headers['if-none-match'] !== etag) return false
   res.writeHead(304, { etag, 'cache-control': 'no-cache' })
@@ -134,6 +202,43 @@ function postRoute(ctx: Context, path: string, run: (body: Record<string, unknow
   }
 }
 
+function requestPath(req: IncomingMessage, base: string): string | undefined {
+  const raw = req.url ?? '/'
+  if (raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\')) {
+    const query = raw.indexOf('?')
+    const hash = raw.indexOf('#')
+    let end = raw.length
+    if (query !== -1 && query < end) end = query
+    if (hash !== -1 && hash < end) end = hash
+    return raw.slice(0, end)
+  }
+  try {
+    return new URL(raw, base).pathname
+  } catch {
+    return undefined
+  }
+}
+
+function pathSegments(pathname: string): string[] {
+  const segments: string[] = []
+  let start = 0
+  for (let index = 0; index <= pathname.length; index += 1) {
+    if (index !== pathname.length && pathname.charCodeAt(index) !== 47) continue
+    if (index > start) segments.push(pathname.slice(start, index))
+    start = index + 1
+  }
+  return segments
+}
+
+function decodeSegment(segment: string): string | undefined {
+  if (!segment.includes('%')) return segment
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return undefined
+  }
+}
+
 function dirAliases(registry: PetRegistry): Map<string, PetEntry> {
   const aliases = new Map<string, PetEntry>()
   for (const entry of registry.entries) {
@@ -143,7 +248,7 @@ function dirAliases(registry: PetRegistry): Map<string, PetEntry> {
   return aliases
 }
 
-function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps): WebRoute['handler'] {
+function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps, cache: StaticFileCache): WebRoute['handler'] {
   const aliases = dirAliases(registry)
   const servableById = new Map<string, ReadonlySet<string>>(
     registry.entries.map(entry => [entry.id, new Set(entry.servable)]),
@@ -155,24 +260,20 @@ function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps): 
       res.end()
       return
     }
-    let pathname: string
-    try {
-      pathname = new URL(req.url ?? '/', 'http://pet.local').pathname
-    } catch {
+    const pathname = requestPath(req, 'http://pet.local')
+    if (pathname === undefined) {
       res.writeHead(400)
       res.end()
       return
     }
-    const segments = pathname.split('/').filter(segment => segment !== '')
+    const segments = pathSegments(pathname)
     if (segments[0] !== 'pet' || segments[1] === undefined) {
       res.writeHead(404)
       res.end()
       return
     }
-    let id: string
-    try {
-      id = decodeURIComponent(segments[1])
-    } catch {
+    const id = decodeSegment(segments[1])
+    if (id === undefined) {
       res.writeHead(400)
       res.end()
       return
@@ -184,11 +285,9 @@ function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps): 
       return
     }
     const rest: string[] = []
-    for (const segment of segments.slice(2)) {
-      let decoded: string
-      try {
-        decoded = decodeURIComponent(segment)
-      } catch {
+    for (let index = 2; index < segments.length; index += 1) {
+      const decoded = decodeSegment(segments[index]!)
+      if (decoded === undefined) {
         res.writeHead(400)
         res.end()
         return
@@ -227,16 +326,10 @@ function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps): 
       res.end()
       return
     }
-    const resolved = containedRealpath(entry.dir, file)
-    if (resolved === undefined) {
-      res.writeHead(403)
-      res.end()
-      return
-    }
     const cap = rest.length === 1 && rest[0] === MANIFEST_FILE
       ? caps.manifest
       : IMAGE_EXTENSIONS.has(extensionOf(rel)) ? caps.image : caps.model
-    return sendStaticFile(req, res, resolved, cap, mimeFor(resolved))
+    return sendStaticFile(req, res, { base: entry.dir, file, cap, immutable: isBuiltinAssetDir(entry.dir) }, cache)
   }) as WebRoute['handler']
 }
 
@@ -254,11 +347,56 @@ function isServableDecoration(servable: readonly string[], rel: string): boolean
 function sendStaticFile(
   req: IncomingMessage,
   res: ServerResponse,
-  resolved: string,
-  cap: number,
-  contentType: string,
+  source: { base: string; file: string; cap: number; contentType?: string; immutable?: boolean },
+  cache: StaticFileCache,
 ): Promise<void> | undefined {
-  let stat: ReturnType<typeof statSync>
+  const cached = cache.get(source.file)
+  if (cached !== undefined) {
+    if (!cached.immutable) {
+      let stat: Stats
+      try {
+        stat = statSync(cached.resolved)
+      } catch {
+        cache.drop(source.file)
+        return resolveAndSendStaticFile(req, res, source, cache)
+      }
+      if (!matchesCachedStat(stat, cached) || stat.size > source.cap) {
+        cache.drop(source.file)
+        return resolveAndSendStaticFile(req, res, source, cache)
+      }
+    }
+    if (revalidated(req, res, cached.etag)) return undefined
+    const headers = {
+      'content-type': cached.contentType,
+      'content-length': String(cached.size),
+      'cache-control': 'no-cache',
+      etag: cached.etag,
+    }
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers)
+      res.end()
+      return undefined
+    }
+    res.writeHead(200, headers)
+    res.end(cached.body)
+    return undefined
+  }
+  return resolveAndSendStaticFile(req, res, source, cache)
+}
+
+function resolveAndSendStaticFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  source: { base: string; file: string; cap: number; contentType?: string; immutable?: boolean },
+  cache: StaticFileCache,
+): Promise<void> | undefined {
+  const resolved = containedRealpath(source.base, source.file)
+  if (resolved === undefined) {
+    res.writeHead(403)
+    res.end()
+    return undefined
+  }
+  let stat: Stats
   try {
     stat = statSync(resolved)
     if (!stat.isFile()) {
@@ -266,7 +404,7 @@ function sendStaticFile(
       res.end()
       return undefined
     }
-    if (stat.size > cap) {
+    if (stat.size > source.cap) {
       res.writeHead(413)
       res.end()
       return undefined
@@ -278,6 +416,7 @@ function sendStaticFile(
   }
   const etag = weakEtag(stat)
   if (revalidated(req, res, etag)) return undefined
+  const contentType = source.contentType ?? mimeFor(resolved)
   const headers = {
     'content-type': contentType,
     'content-length': String(stat.size),
@@ -292,6 +431,19 @@ function sendStaticFile(
   return readFile(resolved).then((body) => {
     res.writeHead(200, { ...headers, 'content-length': String(body.byteLength) })
     res.end(body)
+    if (body.byteLength <= STATIC_CACHE_MAX_ENTRY_BYTES) {
+      cache.put(source.file, {
+        resolved,
+        ino: stat.ino,
+        size: stat.size,
+        mtimeMs: stat.mtimeMs,
+        ctimeMs: stat.ctimeMs,
+        etag,
+        contentType,
+        immutable: source.immutable === true && resolved.startsWith(BUILTIN_ASSETS_ROOT),
+        body,
+      })
+    }
   }, () => {
     res.writeHead(404)
     res.end()
@@ -313,7 +465,7 @@ export interface PetRuntimeRoots {
   vendorDir?: string
 }
 
-function runtimeHandler(ctx: Context, roots: { runtimeDir: string; vendorDir: string }): WebRoute['handler'] {
+function runtimeHandler(ctx: Context, roots: { runtimeDir: string; vendorDir: string }, cache: StaticFileCache): WebRoute['handler'] {
   return ((req: IncomingMessage, res: ServerResponse) => {
     if (!guard(ctx, req, res)) return
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -350,23 +502,12 @@ function runtimeHandler(ctx: Context, roots: { runtimeDir: string; vendorDir: st
       writeJson(res, 404, { ok: false, error: 'runtime-file-missing', file: name })
       return
     }
-    const resolved = containedRealpath(base, file)
-    if (resolved === undefined) {
-      res.writeHead(403)
-      res.end()
-      return
-    }
-    return sendStaticFile(
-      req,
-      res,
-      resolved,
-      PET_RUNTIME_CAP,
-      name.endsWith('.map') ? 'application/json' : 'application/javascript; charset=utf-8',
-    )
+    const contentType = name.endsWith('.map') ? 'application/json' : 'application/javascript; charset=utf-8'
+    return sendStaticFile(req, res, { base, file, cap: PET_RUNTIME_CAP, contentType }, cache)
   }) as WebRoute['handler']
 }
 
-function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps): WebRoute['handler'] {
+function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps, cache: StaticFileCache): WebRoute['handler'] {
   return (req: IncomingMessage, res: ServerResponse): void => {
     if (!guard(ctx, req, res)) return
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -374,16 +515,14 @@ function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCa
       res.end()
       return
     }
-    let pathname: string
-    try {
-      pathname = new URL(req.url ?? '/', 'http://pet.local').pathname
-    } catch {
+    const pathname = requestPath(req, 'http://pet.local')
+    if (pathname === undefined) {
       res.writeHead(400)
       res.end()
       return
     }
-    const segments = pathname.split('/').filter(segment => segment !== '')
-    const prefixSegments = DECORATION_ASSET_PREFIX.split('/').filter(segment => segment !== '')
+    const segments = pathSegments(pathname)
+    const prefixSegments = pathSegments(DECORATION_ASSET_PREFIX)
     if (segments.length < prefixSegments.length + 2) {
       res.writeHead(404)
       res.end()
@@ -396,10 +535,8 @@ function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCa
         return
       }
     }
-    let id: string
-    try {
-      id = decodeURIComponent(segments[prefixSegments.length])
-    } catch {
+    const id = decodeSegment(segments[prefixSegments.length]!)
+    if (id === undefined) {
       res.writeHead(400)
       res.end()
       return
@@ -411,11 +548,9 @@ function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCa
       return
     }
     const rest: string[] = []
-    for (const segment of segments.slice(prefixSegments.length + 1)) {
-      let decoded: string
-      try {
-        decoded = decodeURIComponent(segment)
-      } catch {
+    for (let index = prefixSegments.length + 1; index < segments.length; index += 1) {
+      const decoded = decodeSegment(segments[index]!)
+      if (decoded === undefined) {
         res.writeHead(400)
         res.end()
         return
@@ -429,19 +564,14 @@ function decorationHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCa
       return
     }
     const file = join(entry.dir, rel)
-    const resolved = containedRealpath(entry.dir, file)
-    if (resolved === undefined) {
-      res.writeHead(403)
-      res.end()
-      return
-    }
     const cap = rel === 'decoration.json' ? caps.manifest : caps.image
-    void sendStaticFile(req, res, resolved, cap, mimeFor(resolved))
+    void sendStaticFile(req, res, { base: entry.dir, file, cap, immutable: isBuiltinAssetDir(entry.dir) }, cache)
   }
 }
 
 export function makePetRoutes(deps: { service: PetService; ctx: Context; assetCaps?: PetAssetCaps } & PetRuntimeRoots): WebRoute[] {
   const { service, ctx } = deps
+  const staticCache = createStaticFileCache()
   const apiRoutes: WebRoute[] = [
     getRoute(ctx, PET_API_PREFIX + '/state', (req) => {
       const current = new URL(req.url ?? '/', 'http://pet.local').searchParams.get('current')
@@ -507,7 +637,7 @@ export function makePetRoutes(deps: { service: PetService; ctx: Context; assetCa
     kind: 'prefix',
     path: PET_ASSET_PREFIX,
     auth: 'anonymous',
-    handler: assetHandler(ctx, service.registrySnapshot(), deps.assetCaps ?? PET_ASSET_CAPS),
+    handler: assetHandler(ctx, service.registrySnapshot(), deps.assetCaps ?? PET_ASSET_CAPS, staticCache),
   }
 
   const runtimeRoute: WebRoute = {
@@ -517,14 +647,14 @@ export function makePetRoutes(deps: { service: PetService; ctx: Context; assetCa
     handler: runtimeHandler(ctx, {
       runtimeDir: deps.runtimeDir ?? join(dshHome(), 'pets', '.runtime'),
       vendorDir: deps.vendorDir ?? join(petPackageRoot(import.meta.url), 'lib'),
-    }),
+    }, staticCache),
   }
 
   const decorationRoute: WebRoute = {
     kind: 'prefix',
     path: DECORATION_ASSET_PREFIX,
     auth: 'anonymous',
-    handler: decorationHandler(ctx, service.registrySnapshot(), deps.assetCaps ?? PET_ASSET_CAPS),
+    handler: decorationHandler(ctx, service.registrySnapshot(), deps.assetCaps ?? PET_ASSET_CAPS, staticCache),
   }
 
   return [...apiRoutes, assetRoute, runtimeRoute, decorationRoute]

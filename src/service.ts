@@ -187,6 +187,7 @@ export class PetService extends Service {
   private disposeActivity: (() => void) | undefined
   private displaySession: Session | undefined
   private voiceCache: { petId: string; overrides: VoicePackOverrides } | undefined
+  private petsView: PetDefinition[] | undefined
   private readonly sessionActivity = new Map<Session, SessionActivity>()
   private readonly panelActions = new PanelActionRegistry()
   private readonly officialEventSessions = new WeakSet<Session>()
@@ -307,7 +308,8 @@ export class PetService extends Service {
   }
 
   async pets(): Promise<PetDefinition[]> {
-    return this.registry.entries.map(entry => petEntryView(entry, this.registry.globalVoice))
+    this.petsView ??= this.registry.entries.map(entry => petEntryView(entry, this.registry.globalVoice))
+    return this.petsView
   }
 
   registrySnapshot(): PetRegistry {

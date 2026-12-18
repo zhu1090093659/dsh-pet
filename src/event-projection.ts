@@ -49,8 +49,10 @@ function displayToolName(name: string): string {
   return compact.length <= 24 ? compact : compact.slice(0, 21) + '...'
 }
 
+const ACTIVITY_PHASES: ReadonlySet<string> = new Set(['idle', 'waiting', 'thinking', 'tool', 'review', 'done', 'failed'])
+
 export function isActivityPhase(phase: string): phase is PetStateInput['phase'] {
-  return ['idle', 'waiting', 'thinking', 'tool', 'review', 'done', 'failed'].includes(phase)
+  return ACTIVITY_PHASES.has(phase)
 }
 
 export function projectOfficialEvent(

@@ -45,19 +45,20 @@ export function animationForPhase(phase: ActivityPhase): PetAnimation {
   }
 }
 
+const ANIMATION_ROWS: Readonly<Record<PetAnimation, number>> = {
+  'idle': 0,
+  'running-right': 1,
+  'running-left': 2,
+  'waving': 3,
+  'jumping': 4,
+  'failed': 5,
+  'waiting': 6,
+  'running': 7,
+  'review': 8,
+}
+
 export function rowOf(animation: PetAnimation): number {
-  const rows: Record<PetAnimation, number> = {
-    'idle': 0,
-    'running-right': 1,
-    'running-left': 2,
-    'waving': 3,
-    'jumping': 4,
-    'failed': 5,
-    'waiting': 6,
-    'running': 7,
-    'review': 8,
-  }
-  return rows[animation]
+  return ANIMATION_ROWS[animation]
 }
 
 export class PetStateMachine {

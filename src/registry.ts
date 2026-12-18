@@ -325,6 +325,7 @@ export function resolvePetManifest(
   const tracks = buildTracks(rows, columns, trackOverrides, message => warn('manifest ' + id + ': ' + message))
   if (tracks === undefined) return undefined
   const sheet = spritesheetPath.join('/')
+  const urlPrefix = assetPrefix + '/' + encodeURIComponent(id) + '/'
   return {
     id,
     displayName,
@@ -336,8 +337,8 @@ export function resolvePetManifest(
     atlasRows: atlasRowCount,
     tracks,
     ...(sequences === undefined ? {} : { sequences }),
-    atlasUrl: assetUrl(assetPrefix, id, spritesheet),
-    manifestUrl: assetUrl(assetPrefix, id, 'pet.json'),
+    atlasUrl: urlPrefix + sheet,
+    manifestUrl: urlPrefix + 'pet.json',
     dir,
     spritesheetPath: sheet,
     servable: [sheet],
@@ -410,7 +411,8 @@ function resolveLive2dEntry(
   const tracks = buildTracks(DEFAULT_FRAME_COUNTS, DEFAULT_PET_COLUMNS, {}, message => record('warning', 'pet ' + manifest.id + ': ' + message))
   if (tracks === undefined) return undefined
   const remarks = normalizePetRemarks(manifest.remarks, message => record('warning', 'pet ' + manifest.id + ': ' + message))
-  const modelUrl = assetUrl(assetPrefix, manifest.id, block.model)
+  const urlPrefix = assetPrefix + '/' + encodeURIComponent(manifest.id) + '/'
+  const modelUrl = urlPrefix + block.model
   const live2d: PetLive2dDefinition = {
     modelUrl,
     modelPath: block.model,
@@ -432,7 +434,7 @@ function resolveLive2dEntry(
     atlasRows: DEFAULT_PET_ROW_COUNT,
     tracks,
     atlasUrl: modelUrl,
-    manifestUrl: assetUrl(assetPrefix, manifest.id, 'pet.json'),
+    manifestUrl: urlPrefix + 'pet.json',
     dir,
     spritesheetPath: block.model,
     servable: [block.model, ...references],
@@ -451,6 +453,7 @@ function resolveFrames2dEntry(
   options: { assetPrefix?: string; warnings?: string[]; diagnostics?: PetRegistryDiagnostic[] },
 ): PetEntry | undefined {
   const assetPrefix = options.assetPrefix ?? '/pet'
+  const urlPrefix = assetPrefix + '/' + encodeURIComponent(manifest.id) + '/'
   const record = (level: 'error' | 'warning', message: string): void => {
     options.diagnostics?.push({ level, source: dir, message })
     options.warnings?.push(message)
@@ -489,9 +492,11 @@ function resolveFrames2dEntry(
       } catch {
         files = []
       }
+      const indexes = new Map<string, string | undefined>()
+      for (const file of files) indexes.set(file, FRAMES2D_FRAME_INDEX.exec(file)?.[1])
       files.sort((a, b) => {
-        const ia = FRAMES2D_FRAME_INDEX.exec(a)?.[1]
-        const ib = FRAMES2D_FRAME_INDEX.exec(b)?.[1]
+        const ia = indexes.get(a)
+        const ib = indexes.get(b)
         if (ia !== undefined && ib !== undefined && ia !== ib) return Number(ia) - Number(ib)
         return a < b ? -1 : a > b ? 1 : 0
       })
@@ -512,7 +517,7 @@ function resolveFrames2dEntry(
     })
     const loop = track.loop ?? true
     const view: PetFrames2dTrackView = {
-      frames: relFrames.map(rel => assetUrl(assetPrefix, manifest.id, rel)),
+      frames: relFrames.map(rel => urlPrefix + rel),
       durations,
       loop,
       ...(loop ? {} : { fallback: track.fallback ?? idleTrack }),
@@ -588,7 +593,7 @@ function resolveFrames2dEntry(
           continue
         }
         servable.push(item.image)
-        items.push({ ...item, image: assetUrl(assetPrefix, manifest.id, item.image) })
+        items.push({ ...item, image: urlPrefix + item.image })
       }
       gameplay = { ...gameplay, shop: { ...gameplay.shop, items } }
     }
@@ -596,7 +601,7 @@ function resolveFrames2dEntry(
   const flatTracks = buildTracks(DEFAULT_FRAME_COUNTS, DEFAULT_PET_COLUMNS, {}, message => record('warning', 'pet ' + manifest.id + ': ' + message))
   if (flatTracks === undefined) return undefined
   const firstAbs = join(dir, firstFrameRel[idleTrack]!)
-  const dims = existsSync(firstAbs) ? readImageDimensions(firstAbs) : undefined
+  const dims = readImageDimensions(firstAbs)
   const cell = dims !== undefined && dims.width >= 1 && dims.height >= 1 ? dims : { ...DEFAULT_PET_CELL }
   return {
     id: manifest.id,
@@ -611,7 +616,7 @@ function resolveFrames2dEntry(
     atlasRows: DEFAULT_PET_ROW_COUNT,
     tracks: flatTracks,
     atlasUrl: tracks[idleTrack]!.frames[0]!,
-    manifestUrl: assetUrl(assetPrefix, manifest.id, 'pet.json'),
+    manifestUrl: urlPrefix + 'pet.json',
     dir,
     spritesheetPath: firstFrameRel[idleTrack]!,
     servable,
@@ -626,7 +631,6 @@ function isPetInstallStagingName(name: string): boolean {
 }
 
 function scanPetDir(dir: string, options: { assetPrefix?: string; warnings?: string[]; diagnostics?: PetRegistryDiagnostic[] }): PetEntry[] {
-  if (!existsSync(dir)) return []
   let names: string[] = []
   try {
     names = readdirSync(dir).filter(name => !name.startsWith('.'))
@@ -645,7 +649,6 @@ function scanPetDir(dir: string, options: { assetPrefix?: string; warnings?: str
       continue
     }
     const manifestFile = join(dir, name, 'pet.json')
-    if (!existsSync(manifestFile)) continue
     const parsed = readPetJson(manifestFile, options)
     if (parsed === undefined) continue
     const entryDir = join(dir, name)
@@ -725,7 +728,6 @@ function loadVoicePackFile(
   file: string,
   options: { warnings?: string[]; diagnostics?: PetRegistryDiagnostic[] },
 ): VoicePack | undefined {
-  if (!existsSync(file)) return undefined
   if (guardedScannedJsonStat(file, options, 'voice pack') === undefined) return undefined
   const warn = (message: string): void => {
     options.warnings?.push(file + ': ' + message)
@@ -762,7 +764,6 @@ function readImageDimensions(file: string): { width: number; height: number } | 
 }
 
 function scanDecorationDir(dir: string, options: { warnings?: string[]; diagnostics?: PetRegistryDiagnostic[] }): DecorationEntry[] {
-  if (!existsSync(dir)) return []
   let names: string[] = []
   try {
     names = readdirSync(dir).filter(name => !name.startsWith('.'))
@@ -774,7 +775,6 @@ function scanDecorationDir(dir: string, options: { warnings?: string[]; diagnost
   for (const name of names) {
     const entryDir = join(dir, name)
     const manifestFile = join(entryDir, 'decoration.json')
-    if (!existsSync(manifestFile)) continue
     if (guardedScannedJsonStat(manifestFile, options, 'decoration descriptor') === undefined) continue
     let raw: unknown
     try {
@@ -828,14 +828,101 @@ function scanDecorationDir(dir: string, options: { warnings?: string[]; diagnost
   return entries
 }
 
+interface CachedBuiltinAssets {
+  fingerprint: string
+  entries: PetEntry[]
+  petWarnings: string[]
+  petDiagnostics: PetRegistryDiagnostic[]
+  decorations: DecorationEntry[]
+  decorationWarnings: string[]
+  decorationDiagnostics: PetRegistryDiagnostic[]
+}
+
+const BUILTIN_ASSETS_CACHE = new Map<string, CachedBuiltinAssets>()
+
+function statMarker(file: string): string {
+  try {
+    const st = statSync(file)
+    return st.size + ':' + st.mtimeMs + ':' + st.ctimeMs + ':' + st.ino
+  } catch {
+    return '-'
+  }
+}
+
+function builtinFingerprint(assetsDir: string): string | undefined {
+  let names: string[]
+  try {
+    names = readdirSync(assetsDir).filter(name => !name.startsWith('.')).sort()
+  } catch {
+    return undefined
+  }
+  const parts: string[] = [names.join(',')]
+  for (const name of names) {
+    if (name === 'decorations') continue
+    const dir = join(assetsDir, name)
+    parts.push(name + '|' + statMarker(join(dir, 'pet.json')) + '|' + statMarker(join(dir, 'voice.json')))
+  }
+  const decDir = join(assetsDir, 'decorations')
+  let decNames: string[] = []
+  try {
+    decNames = readdirSync(decDir).filter(name => !name.startsWith('.')).sort()
+  } catch {
+    decNames = []
+  }
+  parts.push('decorations:' + decNames.join(','))
+  for (const name of decNames) {
+    parts.push(name + '|' + statMarker(join(decDir, name, 'decoration.json')))
+  }
+  return parts.join('/')
+}
+
+// Built-in assets ship with the package and are immutable for a process lifetime;
+// the fingerprint still revalidates manifests and voice packs so a modified install
+// or fixture root rescans, while user pet directories are never cached.
+function loadBuiltinAssets(assetsDir: string, assetPrefix: string): CachedBuiltinAssets {
+  const fingerprint = builtinFingerprint(assetsDir)
+  const cacheKey = assetPrefix + '\u0000' + assetsDir
+  if (fingerprint !== undefined) {
+    const cached = BUILTIN_ASSETS_CACHE.get(cacheKey)
+    if (cached !== undefined && cached.fingerprint === fingerprint) return cached
+  }
+  const petWarnings: string[] = []
+  const petDiagnostics: PetRegistryDiagnostic[] = []
+  const decorationWarnings: string[] = []
+  const decorationDiagnostics: PetRegistryDiagnostic[] = []
+  const entries = fingerprint === undefined
+    ? []
+    : scanPetDir(assetsDir, { assetPrefix, warnings: petWarnings, diagnostics: petDiagnostics })
+  const decorations = fingerprint === undefined
+    ? []
+    : scanDecorationDir(join(assetsDir, 'decorations'), { warnings: decorationWarnings, diagnostics: decorationDiagnostics })
+  const result: CachedBuiltinAssets = {
+    fingerprint: fingerprint ?? '',
+    entries,
+    petWarnings,
+    petDiagnostics,
+    decorations,
+    decorationWarnings,
+    decorationDiagnostics,
+  }
+  if (fingerprint !== undefined) {
+    if (BUILTIN_ASSETS_CACHE.size >= 64) BUILTIN_ASSETS_CACHE.clear()
+    BUILTIN_ASSETS_CACHE.set(cacheKey, result)
+  }
+  return result
+}
+
 export function loadPetRegistry(options: PetRegistryOptions): PetRegistry {
   const { packageRoot, assetPrefix = '/pet' } = options
   const warnings: string[] = []
   const diagnostics: PetRegistryDiagnostic[] = []
   const byId = new Map<string, PetEntry>()
   const builtinIds = new Set<string>()
+  const builtin = loadBuiltinAssets(join(packageRoot, 'assets'), assetPrefix)
+  warnings.push(...builtin.petWarnings)
+  diagnostics.push(...builtin.petDiagnostics)
 
-  for (const entry of scanPetDir(join(packageRoot, 'assets'), { assetPrefix, warnings, diagnostics })) {
+  for (const entry of builtin.entries) {
     if (byId.has(entry.id)) {
       warnings.push('duplicate built-in pet id ' + entry.id + '; the first one wins')
       continue
@@ -877,7 +964,9 @@ export function loadPetRegistry(options: PetRegistryOptions): PetRegistry {
   }
 
   const decorationById = new Map<string, DecorationEntry>()
-  for (const entry of scanDecorationDir(join(packageRoot, 'assets', 'decorations'), { warnings, diagnostics })) {
+  warnings.push(...builtin.decorationWarnings)
+  diagnostics.push(...builtin.decorationDiagnostics)
+  for (const entry of builtin.decorations) {
     decorationById.set(entry.id, entry)
   }
   if (dshPetsDir !== '') {
