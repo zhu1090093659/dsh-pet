@@ -89,7 +89,7 @@ Recorded in [after.json](after.json) at commit `4a13aa947606` on the same host, 
 - `registry.load.builtin`: 5.27 ms -> 0.27 ms (19.49x) for repeated loads in one process (plugin remounts, reloads, tests). The built-in asset scan is cached by manifest fingerprint plus per-entry watch markers (pet directory, voice pack, spritesheet/model closure, frames2d track directories, first idle frame, decoration JSON and strip); the cold first load still pays the full scan.
 - `route.asset.frame.500`: 21.16 ms -> 1.28 ms (16.57x); `route.asset.revalidate.2000`: 22.12 ms -> 4.72 ms (4.69x).
 - Route path parsing no longer allocates a `URL` or split/filter arrays on ordinary origin-form requests; frames2d directory scanning sorts with precomputed numeric indexes and builds asset URLs without per-frame split/join; `rowOf` and `isActivityPhase` use hoisted lookup tables.
-- The remaining scenarios stay within shared-host measurement noise (roughly 0.8x-1.1x). `voice.merge.50000` is the one deliberate cost increase (8.27 ms -> 10.19 ms) because whisper categories/results now merge per key instead of dropping sibling keys from earlier layers.
+- The remaining scenarios stay within shared-host measurement noise (0.5x-1.1x; sub-2 ms scenarios are dominated by scheduler jitter, e.g. `manifest.parse.120` recorded a 1.04 ms minimum in the same run and measured 1.97-2.12 ms medians on quieter runs). `voice.merge.50000` is the one deliberate cost increase (8.27 ms -> 10.19 ms) because whisper categories/results now merge per key instead of dropping sibling keys from earlier layers.
 
 | Scenario | Baseline median | After median | Ratio |
 | --- | ---: | ---: | ---: |
