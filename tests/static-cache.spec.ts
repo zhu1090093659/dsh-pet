@@ -161,7 +161,7 @@ describe('static asset response cache', () => {
       expect(first.status).toBe(200)
       expect(second.status).toBe(200)
       expect(second.headers.etag).toBe(first.headers.etag)
-      expect(second.body).toEqual(first.body)
+      expect(Buffer.compare(second.body as Buffer, first.body as Buffer)).toBe(0)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
