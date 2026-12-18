@@ -15,6 +15,7 @@
     "build": "tsc -b && tsdown",
     "test": "vitest run",
     "pet:cli": "node scripts/dsh-pet.cjs",
+    "bench:pet": "node benchmarks/pet/run.mjs",
     "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false",
     "prepare": "tsdown --config tsdown.prepare.config.ts"
   },

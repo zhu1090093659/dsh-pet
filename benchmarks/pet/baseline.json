@@ -1,0 +1,386 @@
+{
+  "environment": {
+    "timestamp": "2026-12-18T09:28:02.428Z",
+    "node": "v26.13.1",
+    "platform": "linux-x64",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13500HX",
+    "cpuCount": 20,
+    "gitCommit": "8c877ece90eb"
+  },
+  "results": [
+    {
+      "id": "manifest.parse.120",
+      "description": "parsePetManifest over the 12 built-in pet manifests (10 rounds)",
+      "units": 120,
+      "iterations": 5,
+      "runsMs": [
+        1.9607169999999883,
+        1.9281669999999735,
+        1.9703700000000026,
+        1.9977869999999598,
+        4.589188999999976
+      ],
+      "minMs": 1.9281669999999735,
+      "medianMs": 1.9703700000000026,
+      "meanMs": 2.48924599999998,
+      "opsPerSec": 60902.26708689223
+    },
+    {
+      "id": "registry.load.builtin",
+      "description": "loadPetRegistry scanning the 12 built-in pet directories (3,471 frames)",
+      "units": 1,
+      "iterations": 5,
+      "runsMs": [
+        7.398320000000012,
+        7.399900000000002,
+        5.265799000000015,
+        4.830488000000003,
+        4.748534999999947
+      ],
+      "minMs": 4.748534999999947,
+      "medianMs": 5.265799000000015,
+      "meanMs": 5.928608399999996,
+      "opsPerSec": 189.9047039205251
+    },
+    {
+      "id": "registry.resolve.sprite2d.1000",
+      "description": "resolvePetManifest over 1,000 synthetic sprite2d manifests",
+      "units": 1000,
+      "iterations": 5,
+      "runsMs": [
+        6.002855999999952,
+        5.76288500000004,
+        5.333751000000007,
+        5.4074620000000095,
+        5.583731
+      ],
+      "minMs": 5.333751000000007,
+      "medianMs": 5.583731,
+      "meanMs": 5.618137000000002,
+      "opsPerSec": 179091.7220045163
+    },
+    {
+      "id": "registry.entryView.12000",
+      "description": "petEntryView across the 12 built-in entries (1,000 rounds)",
+      "units": 12000,
+      "iterations": 5,
+      "runsMs": [
+        5.679805999999985,
+        5.657966000000101,
+        5.623680000000036,
+        5.684142000000065,
+        5.894165999999927
+      ],
+      "minMs": 5.623680000000036,
+      "medianMs": 5.679805999999985,
+      "meanMs": 5.707952000000023,
+      "opsPerSec": 2112748.217104604
+    },
+    {
+      "id": "service.state.5000",
+      "description": "PetService.state() client poll path (5,000 calls)",
+      "units": 5000,
+      "iterations": 5,
+      "runsMs": [
+        8.222789999999918,
+        7.244567999999958,
+        6.042560999999978,
+        5.913389000000052,
+        5.152176999999938
+      ],
+      "minMs": 5.152176999999938,
+      "medianMs": 6.042560999999978,
+      "meanMs": 6.515096999999969,
+      "opsPerSec": 827463.7194394924
+    },
+    {
+      "id": "service.pets.2000",
+      "description": "PetService.pets() registry view mapping (2,000 calls)",
+      "units": 2000,
+      "iterations": 5,
+      "runsMs": [
+        11.739615000000072,
+        11.727060000000051,
+        12.278917999999976,
+        11.883559000000105,
+        11.62365699999998
+      ],
+      "minMs": 11.62365699999998,
+      "medianMs": 11.739615000000072,
+      "meanMs": 11.850561800000037,
+      "opsPerSec": 170363.33815035567
+    },
+    {
+      "id": "service.events.stream.20000",
+      "description": "assistant-stream text-delta projection through the service (20,000 chunks)",
+      "units": 20000,
+      "iterations": 5,
+      "runsMs": [
+        21.324950000000058,
+        21.281743000000006,
+        20.903292999999962,
+        20.996218999999996,
+        20.88484500000004
+      ],
+      "minMs": 20.88484500000004,
+      "medianMs": 20.996218999999996,
+      "meanMs": 21.078210000000013,
+      "opsPerSec": 952552.4571828863
+    },
+    {
+      "id": "service.events.tools.10000",
+      "description": "tool/call and tool/result projection through the service (5,000 pairs)",
+      "units": 10000,
+      "iterations": 5,
+      "runsMs": [
+        24.649753999999916,
+        24.44083999999998,
+        28.185156000000006,
+        22.962136999999984,
+        22.525387000000023
+      ],
+      "minMs": 22.525387000000023,
+      "medianMs": 24.44083999999998,
+      "meanMs": 24.55265479999998,
+      "opsPerSec": 409151.24030107015
+    },
+    {
+      "id": "service.events.turns.1000",
+      "description": "turn/end completed reward plus ledger flush through the service (1,000 turns)",
+      "units": 1000,
+      "iterations": 5,
+      "runsMs": [
+        10.475198999999975,
+        9.661202000000003,
+        9.750096999999869,
+        9.581308000000035,
+        9.227431000000024
+      ],
+      "minMs": 9.227431000000024,
+      "medianMs": 9.661202000000003,
+      "meanMs": 9.739047399999981,
+      "opsPerSec": 103506.7893208319
+    },
+    {
+      "id": "service.interact.1000",
+      "description": "PetService.interact(pet) ledger update and flush (1,000 calls)",
+      "units": 1000,
+      "iterations": 5,
+      "runsMs": [
+        7.790117000000009,
+        7.912951000000021,
+        7.6272959999998875,
+        7.593865000000051,
+        7.743621999999959
+      ],
+      "minMs": 7.593865000000051,
+      "medianMs": 7.743621999999959,
+      "meanMs": 7.733570199999986,
+      "opsPerSec": 129138.534912991
+    },
+    {
+      "id": "persist.load.large.50",
+      "description": "loadPetPersist over a 300-pet gameplay ledger (50 loads)",
+      "units": 50,
+      "iterations": 5,
+      "runsMs": [
+        26.51528600000006,
+        26.908227000000124,
+        26.781265000000076,
+        26.231974000000037,
+        26.409118000000035
+      ],
+      "minMs": 26.231974000000037,
+      "medianMs": 26.51528600000006,
+      "meanMs": 26.569174000000068,
+      "opsPerSec": 1885.7047214199342
+    },
+    {
+      "id": "persist.save.large.50",
+      "description": "savePetPersist over a 300-pet gameplay ledger (50 atomic writes)",
+      "units": 50,
+      "iterations": 5,
+      "runsMs": [
+        13.721600999999964,
+        13.42882099999997,
+        13.562134000000015,
+        11.581747999999834,
+        11.38154499999996
+      ],
+      "minMs": 11.38154499999996,
+      "medianMs": 13.42882099999997,
+      "meanMs": 12.735169799999948,
+      "opsPerSec": 3723.335056741028
+    },
+    {
+      "id": "route.asset.atlas.50",
+      "description": "GET /pet/whale-girl-refined/spritesheet.webp (2.18 MB) handler (50 requests)",
+      "units": 50,
+      "iterations": 5,
+      "runsMs": [
+        36.37671300000011,
+        19.888212000000067,
+        28.763266999999814,
+        29.33525399999985,
+        26.687255999999934
+      ],
+      "minMs": 19.888212000000067,
+      "medianMs": 28.763266999999814,
+      "meanMs": 28.210140399999954,
+      "opsPerSec": 1738.3282643101816
+    },
+    {
+      "id": "route.asset.frame.500",
+      "description": "GET frames2d frame handler cycling 50 jyn idle frames (500 requests)",
+      "units": 500,
+      "iterations": 5,
+      "runsMs": [
+        24.649122000000034,
+        23.601376999999957,
+        19.55785999999989,
+        21.16269999999986,
+        19.938900999999987
+      ],
+      "minMs": 19.55785999999989,
+      "medianMs": 21.16269999999986,
+      "meanMs": 21.781991999999946,
+      "opsPerSec": 23626.47488269471
+    },
+    {
+      "id": "route.asset.revalidate.2000",
+      "description": "conditional GET If-None-Match on the atlas handler (2,000 requests)",
+      "units": 2000,
+      "iterations": 5,
+      "runsMs": [
+        22.050985000000082,
+        22.117662999999993,
+        22.11968999999999,
+        22.600508999999875,
+        22.090840999999955
+      ],
+      "minMs": 22.050985000000082,
+      "medianMs": 22.117662999999993,
+      "meanMs": 22.19593759999998,
+      "opsPerSec": 90425.46674121948
+    },
+    {
+      "id": "route.state.get.2000",
+      "description": "GET /api/pet/state route handler including guard and JSON response (2,000 requests)",
+      "units": 2000,
+      "iterations": 5,
+      "runsMs": [
+        11.704968000000008,
+        11.85059699999988,
+        11.979677999999694,
+        11.693197000000055,
+        11.614362999999685
+      ],
+      "minMs": 11.614362999999685,
+      "medianMs": 11.704968000000008,
+      "meanMs": 11.768560599999864,
+      "opsPerSec": 170867.61792086903
+    },
+    {
+      "id": "chatter.project.tool.10000",
+      "description": "projectOfficialEvent tool/call and tool/result with JSON arguments (5,000 pairs)",
+      "units": 10000,
+      "iterations": 5,
+      "runsMs": [
+        10.922711000000163,
+        11.186592000000019,
+        10.026721999999609,
+        10.604531999999836,
+        10.883718999999928
+      ],
+      "minMs": 10.026721999999609,
+      "medianMs": 10.883718999999928,
+      "meanMs": 10.724855199999912,
+      "opsPerSec": 918803.5817536326
+    },
+    {
+      "id": "voice.merge.50000",
+      "description": "mergeVoicePacks of a global voice pack with a pet voice pack (50,000 merges)",
+      "units": 50000,
+      "iterations": 5,
+      "runsMs": [
+        8.179981000000225,
+        8.266089000000193,
+        8.224997000000258,
+        8.33932999999979,
+        8.351296000000275
+      ],
+      "minMs": 8.179981000000225,
+      "medianMs": 8.266089000000193,
+      "meanMs": 8.272338600000149,
+      "opsPerSec": 6048809.781747914
+    },
+    {
+      "id": "client.sequence.timeline.20000",
+      "description": "frameAt and remainingAt on a five-track sequence timeline (20,000 ticks)",
+      "units": 20000,
+      "iterations": 5,
+      "runsMs": [
+        0.7219270000000506,
+        0.6825749999998152,
+        0.4588380000000143,
+        0.47010199999976976,
+        0.4614799999999377
+      ],
+      "minMs": 0.4588380000000143,
+      "medianMs": 0.47010199999976976,
+      "meanMs": 0.5589843999999176,
+      "opsPerSec": 42543958.54518763
+    },
+    {
+      "id": "gameplay.settle.20000",
+      "description": "settleGameplay stats decay and passive income settlement (20,000 ticks)",
+      "units": 20000,
+      "iterations": 5,
+      "runsMs": [
+        5.248063999999886,
+        5.19942600000013,
+        5.219808999999714,
+        5.2954649999996946,
+        5.000489000000016
+      ],
+      "minMs": 5.000489000000016,
+      "medianMs": 5.219808999999714,
+      "meanMs": 5.192650599999888,
+      "opsPerSec": 3831557.8213687697
+    },
+    {
+      "id": "affinity.view.50000",
+      "description": "affinityViewOf rank ladder and cooldown projection (50,000 calls)",
+      "units": 50000,
+      "iterations": 5,
+      "runsMs": [
+        0.9302600000000893,
+        0.9319709999999759,
+        0.9406989999997677,
+        1.0521420000000035,
+        0.9483390000000327
+      ],
+      "minMs": 0.9302600000000893,
+      "medianMs": 0.9406989999997677,
+      "meanMs": 0.9606821999999738,
+      "opsPerSec": 53151964.65608271
+    },
+    {
+      "id": "decoration.parse.5000",
+      "description": "parseDecorationManifest over the built-in whale decoration (5,000 parses)",
+      "units": 5000,
+      "iterations": 5,
+      "runsMs": [
+        7.6829680000000735,
+        6.232226999999966,
+        5.230333999999857,
+        5.339263000000301,
+        5.207832999999937
+      ],
+      "minMs": 5.207832999999937,
+      "medianMs": 5.339263000000301,
+      "meanMs": 5.938525000000027,
+      "opsPerSec": 936458.8333632784
+    }
+  ]
+}
