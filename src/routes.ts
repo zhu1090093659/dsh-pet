@@ -309,6 +309,11 @@ function assetHandler(ctx: Context, registry: PetRegistry, caps: PetAssetCaps, c
     }
     if (synthesized) {
       const body = Buffer.from(JSON.stringify(petEntryView(entry, registry.globalVoice), null, 2), 'utf8')
+      if (body.byteLength > caps.manifest) {
+        res.writeHead(413)
+        res.end()
+        return
+      }
       res.writeHead(200, {
         'content-type': 'application/json; charset=utf-8',
         'content-length': String(body.byteLength),

@@ -12,6 +12,7 @@ import {
 import {
   consumeTreat,
   defaultTreatConfig,
+  normalizeTreatConfig,
   settleTreatGrants,
   type TreatConfig,
 } from './treats.ts'
@@ -45,7 +46,7 @@ export class PetLedger {
 
   constructor(persist: PetPersist, config: LedgerConfig = {}) {
     this.affinityConfig = { ...defaultAffinityConfig, ...(config.affinity ?? {}) }
-    this.treatConfig = { ...defaultTreatConfig, ...(config.treats ?? {}) }
+    this.treatConfig = normalizeTreatConfig(config.treats ?? defaultTreatConfig)
     this.picker = new RemarkPicker(config.remarks, config.voiceRemarks)
     this.rankLadder = config.rankLadder
     this.current = persist
@@ -134,8 +135,11 @@ export class PetLedger {
   }
 
   grantTreats(amount: number): boolean {
-    if (amount <= 0) return false
-    const capped = Math.min(this.treatConfig.maxTreats, this.current.treats.treats + amount)
+    if (!Number.isFinite(amount) || amount <= 0) return false
+    const gain = Math.floor(amount)
+    if (gain <= 0) return false
+    const stock = Number.isFinite(this.current.treats.treats) ? Math.max(0, Math.floor(this.current.treats.treats)) : 0
+    const capped = Math.min(this.treatConfig.maxTreats, stock + gain)
     if (capped === this.current.treats.treats) return false
     this.current = { ...this.current, treats: { ...this.current.treats, treats: capped } }
     this.dirty = true
@@ -143,14 +147,16 @@ export class PetLedger {
   }
 
   spendTreats(amount: number): { ok: boolean } {
-    const stock = this.current.treats.treats
-    if (amount <= 0 || stock < amount) return { ok: false }
+    if (!Number.isInteger(amount) || amount <= 0) return { ok: false }
+    const stock = Number.isFinite(this.current.treats.treats) ? Math.floor(this.current.treats.treats) : 0
+    if (stock < amount) return { ok: false }
     this.current = { ...this.current, treats: { ...this.current.treats, treats: stock - amount } }
     this.dirty = true
     return { ok: true }
   }
 
   rewardTurn(sessionId: string, turn: number, nowMs: number): boolean {
+    if (!Number.isFinite(turn) || !Number.isFinite(nowMs)) return false
     const last = this.rewardedTurns.get(sessionId) ?? 0
     if (turn <= last) return false
     this.rewardedTurns.set(sessionId, turn)
@@ -160,6 +166,7 @@ export class PetLedger {
   }
 
   rewardLegacyTurn(nowMs: number): boolean {
+    if (!Number.isFinite(nowMs)) return false
     if (nowMs - this.lastLegacyTurnRewardAt < 5_000) return false
     this.lastLegacyTurnRewardAt = nowMs
     let changed = this.applyTurnReward()

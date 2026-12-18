@@ -137,9 +137,9 @@ export function affinityViewOf(
     rank: rank.name,
     ...(rank.nameEn === undefined ? {} : { rankEn: rank.nameEn }),
     rankEmoji: rank.emoji,
-    pets: state.pets,
-    feeds: state.feeds,
-    turns: state.turns,
+    pets: countOf(state.pets),
+    feeds: countOf(state.feeds),
+    turns: countOf(state.turns),
     petCooldown: isOnCooldown(nowMs, state.lastPetAt, config.petCooldownMs),
     feedCooldown: isOnCooldown(nowMs, state.lastFeedAt, config.feedCooldownMs),
   }
@@ -156,9 +156,30 @@ function clamp(points: number): number {
   return Math.min(AFFINITY_MAX, Math.max(0, points))
 }
 
+function countOf(value: number): number {
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
+}
+
+function timeOf(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0
+}
+
 function countedRemark(kind: 'pet' | 'petCooldown' | 'feed' | 'feedCooldown', count: number): string {
   const pool = BUILTIN_REMARKS[kind]
-  return pool[Math.max(0, Math.floor(count)) % pool.length] ?? builtinRemark(kind)
+  return pool[countOf(count) % pool.length] ?? builtinRemark(kind)
+}
+
+function normalizedState(state: AffinityState): AffinityState {
+  return {
+    points: clamp(state.points),
+    pets: countOf(state.pets),
+    feeds: countOf(state.feeds),
+    petRejects: countOf(state.petRejects),
+    feedRejects: countOf(state.feedRejects),
+    turns: countOf(state.turns),
+    lastPetAt: timeOf(state.lastPetAt),
+    lastFeedAt: timeOf(state.lastFeedAt),
+  }
 }
 
 export function applyInteraction(
@@ -167,46 +188,48 @@ export function applyInteraction(
   nowMs: number,
   config: AffinityConfig = defaultAffinityConfig,
 ): InteractionOutcome {
-  const next = { ...state, points: clamp(state.points) }
+  const baseState = normalizedState(state)
+  const next = { ...baseState }
+  const clock = Number.isFinite(nowMs) ? nowMs : 0
   if (kind === 'pet') {
-    if (isOnCooldown(nowMs, state.lastPetAt, config.petCooldownMs)) {
-      next.petRejects += 1
+    if (isOnCooldown(clock, baseState.lastPetAt, config.petCooldownMs)) {
+      next.petRejects = baseState.petRejects + 1
       return {
         affinity: next,
         delta: 0,
-        reaction: countedRemark('petCooldown', state.petRejects),
+        reaction: countedRemark('petCooldown', baseState.petRejects),
         accepted: false,
       }
     }
-    const basePoints = clamp(state.points)
-    next.lastPetAt = nowMs
-    next.pets += 1
+    const basePoints = baseState.points
+    next.lastPetAt = clock
+    next.pets = baseState.pets + 1
     next.points = clamp(basePoints + config.petReward)
     return {
       affinity: next,
       delta: next.points - basePoints,
-      reaction: countedRemark('pet', state.pets),
+      reaction: countedRemark('pet', baseState.pets),
       accepted: true,
     }
   }
   if (kind === 'feed') {
-    if (isOnCooldown(nowMs, state.lastFeedAt, config.feedCooldownMs)) {
-      next.feedRejects += 1
+    if (isOnCooldown(clock, baseState.lastFeedAt, config.feedCooldownMs)) {
+      next.feedRejects = baseState.feedRejects + 1
       return {
         affinity: next,
         delta: 0,
-        reaction: countedRemark('feedCooldown', state.feedRejects),
+        reaction: countedRemark('feedCooldown', baseState.feedRejects),
         accepted: false,
       }
     }
-    const basePoints = clamp(state.points)
-    next.lastFeedAt = nowMs
-    next.feeds += 1
+    const basePoints = baseState.points
+    next.lastFeedAt = clock
+    next.feeds = baseState.feeds + 1
     next.points = clamp(basePoints + config.feedReward)
     return {
       affinity: next,
       delta: next.points - basePoints,
-      reaction: countedRemark('feed', state.feeds),
+      reaction: countedRemark('feed', baseState.feeds),
       accepted: true,
     }
   }
@@ -217,7 +240,7 @@ export function applyTurnReward(
   state: AffinityState,
   config: AffinityConfig = defaultAffinityConfig,
 ): AffinityState {
-  const next = { ...state, points: clamp(state.points) }
+  const next = normalizedState(state)
   next.turns += 1
   next.points = clamp(next.points + config.turnReward)
   return next

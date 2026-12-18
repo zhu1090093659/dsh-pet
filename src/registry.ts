@@ -63,6 +63,10 @@ function assetUrl(prefix: string, id: string, file: string): string {
   return prefix + '/' + encodeURIComponent(id) + '/' + path
 }
 
+function encodeAssetRel(rel: string): string {
+  return rel.split('/').map(segment => encodeURIComponent(segment)).join('/')
+}
+
 export interface PetTrackDef {
   frames: number[]
   durations: number[]
@@ -492,12 +496,17 @@ function resolveFrames2dEntry(
       } catch {
         files = []
       }
-      const indexes = new Map<string, string | undefined>()
-      for (const file of files) indexes.set(file, FRAMES2D_FRAME_INDEX.exec(file)?.[1])
+      const indexes = new Map<string, number | undefined>()
+      for (const file of files) {
+        const match = FRAMES2D_FRAME_INDEX.exec(file)?.[1]
+        indexes.set(file, match === undefined ? undefined : Number(match))
+      }
       files.sort((a, b) => {
         const ia = indexes.get(a)
         const ib = indexes.get(b)
-        if (ia !== undefined && ib !== undefined && ia !== ib) return Number(ia) - Number(ib)
+        if (ia !== undefined && ib !== undefined && ia !== ib) return ia - ib
+        if (ia !== undefined && ib === undefined) return -1
+        if (ia === undefined && ib !== undefined) return 1
         return a < b ? -1 : a > b ? 1 : 0
       })
       relFrames = files.map(file => trackDir + '/' + file)
@@ -517,7 +526,7 @@ function resolveFrames2dEntry(
     })
     const loop = track.loop ?? true
     const view: PetFrames2dTrackView = {
-      frames: relFrames.map(rel => urlPrefix + rel),
+      frames: relFrames.map(rel => urlPrefix + encodeAssetRel(rel)),
       durations,
       loop,
       ...(loop ? {} : { fallback: track.fallback ?? idleTrack }),
@@ -593,7 +602,7 @@ function resolveFrames2dEntry(
           continue
         }
         servable.push(item.image)
-        items.push({ ...item, image: urlPrefix + item.image })
+        items.push({ ...item, image: urlPrefix + encodeAssetRel(item.image) })
       }
       gameplay = { ...gameplay, shop: { ...gameplay.shop, items } }
     }
@@ -836,6 +845,7 @@ interface CachedBuiltinAssets {
   decorations: DecorationEntry[]
   decorationWarnings: string[]
   decorationDiagnostics: PetRegistryDiagnostic[]
+  watches: Array<[string, string]>
 }
 
 const BUILTIN_ASSETS_CACHE = new Map<string, CachedBuiltinAssets>()
@@ -876,15 +886,64 @@ function builtinFingerprint(assetsDir: string): string | undefined {
   return parts.join('/')
 }
 
+function assetRelFromUrl(assetPrefix: string, petId: string, url: string): string | undefined {
+  const prefix = assetPrefix + '/' + encodeURIComponent(petId) + '/'
+  if (!url.startsWith(prefix)) return undefined
+  const rel = url.slice(prefix.length)
+  return rel.split('/').map(segment => {
+    try {
+      return decodeURIComponent(segment)
+    } catch {
+      return segment
+    }
+  }).join('/')
+}
+
+function entryWatches(entry: PetEntry, assetPrefix: string): Array<[string, string]> {
+  const paths = new Set<string>()
+  paths.add(entry.dir)
+  paths.add(join(entry.dir, entry.spritesheetPath))
+  if (entry.frames2d !== undefined) {
+    let firstIdle: string | undefined
+    for (const [name, track] of Object.entries(entry.frames2d.tracks)) {
+      const first = track.frames[0]
+      if (first === undefined) continue
+      const rel = assetRelFromUrl(assetPrefix, entry.id, first)
+      if (rel === undefined) continue
+      const slash = rel.lastIndexOf('/')
+      paths.add(join(entry.dir, slash === -1 ? '.' : rel.slice(0, slash)))
+      if (name === entry.frames2d.phases.idle) firstIdle = join(entry.dir, rel)
+    }
+    if (firstIdle !== undefined) paths.add(firstIdle)
+  } else if (entry.live2d !== undefined) {
+    paths.add(join(entry.dir, entry.live2d.modelPath))
+    for (const rel of entry.servable) paths.add(join(entry.dir, rel))
+  }
+  return [...paths].sort().map(path => [path, statMarker(path)] as [string, string])
+}
+
+function decorationWatches(entry: DecorationEntry): Array<[string, string]> {
+  const paths = [entry.dir, join(entry.dir, 'decoration.json'), join(entry.dir, entry.entryPath)]
+  return [...new Set(paths)].sort().map(path => [path, statMarker(path)] as [string, string])
+}
+
+function watchesFresh(watches: ReadonlyArray<readonly [string, string]>): boolean {
+  for (const [path, marker] of watches) {
+    if (statMarker(path) !== marker) return false
+  }
+  return true
+}
+
 // Built-in assets ship with the package and are immutable for a process lifetime;
-// the fingerprint still revalidates manifests and voice packs so a modified install
-// or fixture root rescans, while user pet directories are never cached.
+// the manifest fingerprint plus per-entry watch markers still revalidate manifests,
+// voice packs, model closures and frame directories so a modified install or fixture
+// root rescans, while user pet directories are never cached.
 function loadBuiltinAssets(assetsDir: string, assetPrefix: string): CachedBuiltinAssets {
   const fingerprint = builtinFingerprint(assetsDir)
   const cacheKey = assetPrefix + '\u0000' + assetsDir
   if (fingerprint !== undefined) {
     const cached = BUILTIN_ASSETS_CACHE.get(cacheKey)
-    if (cached !== undefined && cached.fingerprint === fingerprint) return cached
+    if (cached !== undefined && cached.fingerprint === fingerprint && watchesFresh(cached.watches)) return cached
   }
   const petWarnings: string[] = []
   const petDiagnostics: PetRegistryDiagnostic[] = []
@@ -896,6 +955,9 @@ function loadBuiltinAssets(assetsDir: string, assetPrefix: string): CachedBuilti
   const decorations = fingerprint === undefined
     ? []
     : scanDecorationDir(join(assetsDir, 'decorations'), { warnings: decorationWarnings, diagnostics: decorationDiagnostics })
+  const watches: Array<[string, string]> = []
+  for (const entry of entries) watches.push(...entryWatches(entry, assetPrefix))
+  for (const entry of decorations) watches.push(...decorationWatches(entry))
   const result: CachedBuiltinAssets = {
     fingerprint: fingerprint ?? '',
     entries,
@@ -904,6 +966,7 @@ function loadBuiltinAssets(assetsDir: string, assetPrefix: string): CachedBuilti
     decorations,
     decorationWarnings,
     decorationDiagnostics,
+    watches,
   }
   if (fingerprint !== undefined) {
     if (BUILTIN_ASSETS_CACHE.size >= 64) BUILTIN_ASSETS_CACHE.clear()

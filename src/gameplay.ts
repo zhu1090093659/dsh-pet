@@ -234,15 +234,18 @@ function parseModeRestore(
 }
 
 export function parseGameplayManifest(raw: unknown, hooks: GameplayParseHooks): PetGameplayManifest | undefined {
-  const error = (message: string): void => hooks.error(message)
+  let failed = false
+  const error = (message: string): void => {
+    failed = true
+    hooks.error(message)
+  }
   if (!isRecord(raw)) {
     error('gameplay must be an object')
     return undefined
   }
   const extra = unknownKeys(raw, KNOWN_GAMEPLAY)
   if (extra.length > 0) error('gameplay: unknown field(s) ' + extra.map(k => JSON.stringify(k)).join(', '))
-  let failed = false
-  const fail = (message: string): void => { failed = true; error(message) }
+  const fail = (message: string): void => { error(message) }
 
   const stats: Record<string, PetGameplayStatDef> = {}
   if (raw.stats !== undefined) {

@@ -83,19 +83,19 @@ type PetPersistDocument = Partial<PetPersist> & { name?: unknown }
 
 function loadPetNames(parsed: PetPersistDocument): Record<string, string> {
   const names: Record<string, string> = {}
-  if (typeof parsed.names !== 'object' || parsed.names === null) return names
+  if (Array.isArray(parsed.names) || typeof parsed.names !== 'object' || parsed.names === null) return names
   for (const [id, value] of Object.entries(parsed.names as Record<string, unknown>)) {
     if (id === '' || typeof value !== 'string') continue
-    const name = value.trim()
+    const name = value.trim().slice(0, PET_NAME_MAX_LENGTH).trim()
     if (name === '') continue
-    names[id] = name.slice(0, PET_NAME_MAX_LENGTH)
+    names[id] = name
   }
   return names
 }
 
 function loadPetSkins(parsed: PetPersistDocument): Record<string, string> {
   const skins: Record<string, string> = {}
-  if (typeof parsed.skins !== 'object' || parsed.skins === null) return skins
+  if (Array.isArray(parsed.skins) || typeof parsed.skins !== 'object' || parsed.skins === null) return skins
   for (const [id, value] of Object.entries(parsed.skins as Record<string, unknown>)) {
     if (id === '' || typeof value !== 'string') continue
     const skin = value.trim()
@@ -114,19 +114,19 @@ const GAMEPLAY_LOAD_CURRENCY_CAP = 9_999_999
 
 function loadGameplay(parsed: PetPersistDocument): Record<string, PetGameplayState> {
   const result: Record<string, PetGameplayState> = {}
-  if (typeof parsed.gameplay !== 'object' || parsed.gameplay === null) return result
+  if (Array.isArray(parsed.gameplay) || typeof parsed.gameplay !== 'object' || parsed.gameplay === null) return result
   for (const [petId, raw] of Object.entries(parsed.gameplay as Record<string, unknown>)) {
     if (petId === '' || typeof raw !== 'object' || raw === null) continue
     const record = raw as Partial<PetGameplayState>
     const stats: Record<string, number> = {}
-    if (typeof record.stats === 'object' && record.stats !== null) {
+    if (!Array.isArray(record.stats) && typeof record.stats === 'object' && record.stats !== null) {
       for (const [key, value] of Object.entries(record.stats)) {
         if (key === '' || typeof value !== 'number' || !Number.isFinite(value)) continue
         stats[key] = Math.min(GAMEPLAY_LOAD_STAT_CAP, Math.max(0, value))
       }
     }
     const currencies: Record<string, number> = {}
-    if (typeof record.currencies === 'object' && record.currencies !== null) {
+    if (!Array.isArray(record.currencies) && typeof record.currencies === 'object' && record.currencies !== null) {
       for (const [key, value] of Object.entries(record.currencies)) {
         if (key === '' || typeof value !== 'number' || !Number.isFinite(value)) continue
         currencies[key] = Math.min(GAMEPLAY_LOAD_CURRENCY_CAP, Math.max(0, Math.floor(value)))
@@ -167,7 +167,7 @@ export function loadPetPersist(dir: string = petHomeDir()): PetPersist {
     }
     const rawTreats = (parsed.treats ?? {}) as Partial<TreatLedger>
     const treats: TreatLedger = {
-      treats: clamp(finiteNum(rawTreats.treats, 0), defaultTreatConfig.maxTreats),
+      treats: clamp(Math.floor(finiteNum(rawTreats.treats, 0)), defaultTreatConfig.maxTreats),
       lastTreatGrantAt: clamp(finiteNum(rawTreats.lastTreatGrantAt, 0), Number.MAX_SAFE_INTEGER),
       turnsAtLastTreatGrant: clamp(finiteNum(rawTreats.turnsAtLastTreatGrant, 0), Number.MAX_SAFE_INTEGER),
     }
@@ -183,8 +183,9 @@ export function loadPetPersist(dir: string = petHomeDir()): PetPersist {
       ? parsed.petId.trim()
       : base.petId
     const names = loadPetNames(parsed)
-    if (typeof parsed.name === 'string' && parsed.name.trim() !== '' && names[petId] === undefined) {
-      names[petId] = parsed.name.trim().slice(0, PET_NAME_MAX_LENGTH)
+    const legacyName = typeof parsed.name === 'string' ? parsed.name.trim().slice(0, PET_NAME_MAX_LENGTH).trim() : ''
+    if (legacyName !== '' && names[petId] === undefined) {
+      names[petId] = legacyName
     }
     return {
       petId,

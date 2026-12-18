@@ -88,6 +88,9 @@ export type PetManifestParse =
   | { ok: false; diagnostics: PetManifestDiagnostic[] }
 
 const PET_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
+const PET_ANIMATION_NAMES = new Set([
+  'idle', 'running-right', 'running-left', 'waving', 'jumping', 'failed', 'waiting', 'running', 'review',
+])
 const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/
 export const KNOWN_TOP_LEVEL = new Set([
@@ -197,6 +200,11 @@ function parseSequences(
     }
     if (!Array.isArray(value) || value.length < 5 || value.some(item => typeof item !== 'string')) {
       diag.warn('sequences.' + phase + ' must be an array of at least 5 animation names; entry dropped')
+      continue
+    }
+    const unknown = (value as string[]).find(item => !PET_ANIMATION_NAMES.has(item))
+    if (unknown !== undefined) {
+      diag.warn('sequences.' + phase + ': unknown animation ' + JSON.stringify(unknown) + '; entry dropped')
       continue
     }
     sequences[phase as ActivityPhase] = value as PetAnimation[]

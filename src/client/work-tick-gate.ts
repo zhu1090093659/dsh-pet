@@ -15,16 +15,17 @@ export interface WorkTickGate {
 }
 
 export function createWorkTickGate(now: () => number = Date.now): WorkTickGate {
-  let lastAdjudicatedAt = 0
+  let lastAdjudicatedAt = Number.NEGATIVE_INFINITY
   return {
     allow: (tickMs) => {
       const at = now()
+      if (!Number.isFinite(at)) return false
       if (at - lastAdjudicatedAt < workTickWindowMs(tickMs)) return false
       lastAdjudicatedAt = at
       return true
     },
     reset: () => {
-      lastAdjudicatedAt = 0
+      lastAdjudicatedAt = Number.NEGATIVE_INFINITY
     },
   }
 }

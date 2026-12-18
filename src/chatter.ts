@@ -524,7 +524,8 @@ export function looksLikeTestTool(name: string, argumentsText: string | undefine
         : typeof code === 'string' && code !== ''
           ? code
           : undefined
-      if (picked !== undefined) haystack = picked.toLowerCase()
+      if (picked === undefined) return false
+      haystack = picked.toLowerCase()
     }
   } catch {
   }

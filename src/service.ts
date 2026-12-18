@@ -172,6 +172,11 @@ interface SessionActivity {
   }
 }
 
+function clampFiniteNumber(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, value))
+}
+
 export class PetService extends Service {
   static inject: string[] = []
 
@@ -627,11 +632,12 @@ export class PetService extends Service {
   }
 
   async setConfig(patch: Partial<PetDisplayConfig>): Promise<{ ok: true; display: PetDisplayConfig }> {
-    const next = { ...this.ledger.snapshot.display, ...patch }
-    next.size = Math.round(Math.min(DISPLAY_SIZE_MAX, Math.max(DISPLAY_SIZE_MIN, next.size)))
-    next.right = Math.round(Math.min(DISPLAY_INSET_MAX, Math.max(0, next.right)))
-    next.bottom = Math.round(Math.min(DISPLAY_INSET_MAX, Math.max(0, next.bottom)))
-    next.bubbleScale = Math.min(BUBBLE_SCALE_MAX, Math.max(BUBBLE_SCALE_MIN, next.bubbleScale))
+    const current = this.ledger.snapshot.display
+    const next = { ...current, ...patch }
+    next.size = Math.round(clampFiniteNumber(next.size, DISPLAY_SIZE_MIN, DISPLAY_SIZE_MAX, current.size))
+    next.right = Math.round(clampFiniteNumber(next.right, 0, DISPLAY_INSET_MAX, current.right))
+    next.bottom = Math.round(clampFiniteNumber(next.bottom, 0, DISPLAY_INSET_MAX, current.bottom))
+    next.bubbleScale = clampFiniteNumber(next.bubbleScale, BUBBLE_SCALE_MIN, BUBBLE_SCALE_MAX, current.bubbleScale)
     this.ledger.setDisplay(next)
     this.flush()
     this.syncSettingsFromPet()
@@ -659,10 +665,10 @@ export class PetService extends Service {
     }
     const next = { ...this.ledger.snapshot.display }
     next.visible = section.visible
-    next.size = Math.round(Math.min(DISPLAY_SIZE_MAX, Math.max(DISPLAY_SIZE_MIN, section.size)))
-    next.right = Math.round(Math.min(DISPLAY_INSET_MAX, Math.max(0, section.right)))
-    next.bottom = Math.round(Math.min(DISPLAY_INSET_MAX, Math.max(0, section.bottom)))
-    next.bubbleScale = Math.min(BUBBLE_SCALE_MAX, Math.max(BUBBLE_SCALE_MIN, section.bubbleScale ?? next.bubbleScale))
+    next.size = Math.round(clampFiniteNumber(section.size, DISPLAY_SIZE_MIN, DISPLAY_SIZE_MAX, next.size))
+    next.right = Math.round(clampFiniteNumber(section.right, 0, DISPLAY_INSET_MAX, next.right))
+    next.bottom = Math.round(clampFiniteNumber(section.bottom, 0, DISPLAY_INSET_MAX, next.bottom))
+    next.bubbleScale = clampFiniteNumber(section.bubbleScale ?? next.bubbleScale, BUBBLE_SCALE_MIN, BUBBLE_SCALE_MAX, next.bubbleScale)
     this.ledger.setDisplay(next)
     this.flush()
   }

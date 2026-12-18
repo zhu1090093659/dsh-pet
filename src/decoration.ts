@@ -140,12 +140,13 @@ export function parseDecorationManifest(
   const rawDurations = raw.durations
   let durations: number[]
   if (Array.isArray(rawDurations)) {
-    const usable = rawDurations.filter((v): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= DECORATION_DURATION_MAX_MS)
-    if (usable.length !== columns) {
+    const usable = rawDurations.length === columns
+      && rawDurations.every((v): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= DECORATION_DURATION_MAX_MS)
+    if (!usable) {
       diag.warn('durations length must equal columns; using the constant frameMs instead')
       durations = []
     } else {
-      durations = usable
+      durations = [...rawDurations]
     }
   } else if (rawDurations !== undefined) {
     diag.warn('durations must be an array; using the constant frameMs instead')

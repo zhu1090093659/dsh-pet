@@ -58,10 +58,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function normalizeLine(raw: string, kind: PoolKind, onWarning: (message: string) => void): string | undefined {
+function normalizeLine(
+  raw: string,
+  kind: PoolKind,
+  onWarning: (message: string) => void,
+  max: number = VOICE_LINE_MAX,
+): string | undefined {
   const trimmed = raw.trim()
   if (trimmed === '') return undefined
-  let capped = trimmed.length > VOICE_LINE_MAX ? trimmed.slice(0, VOICE_LINE_MAX) : trimmed
+  let capped = trimmed.length > max ? trimmed.slice(0, max) : trimmed
   const dangling = capped.lastIndexOf('{')
   if (dangling !== -1 && capped.indexOf('}', dangling) === -1) {
     onWarning('line cut at an unterminated placeholder; tail dropped: ' + capped.slice(0, 40) + '...')
@@ -233,8 +238,8 @@ export function normalizePanel(
           onWarning('panel.labels.' + key + ' must be a string')
           continue
         }
-        const line = normalizeLine(value, 'label', onWarning)
-        if (line !== undefined) labels[key] = line.slice(0, VOICE_LABEL_MAX)
+        const line = normalizeLine(value, 'label', onWarning, VOICE_LABEL_MAX)
+        if (line !== undefined) labels[key] = line
       }
       if (Object.keys(labels).length > 0) panel.labels = labels
     }
@@ -252,8 +257,8 @@ export function normalizePanel(
           onWarning('panel.stats.' + key + ' must be a string')
           continue
         }
-        const line = normalizeLine(value, 'stat', onWarning)
-        if (line !== undefined) stats[key] = line.slice(0, VOICE_STAT_MAX)
+        const line = normalizeLine(value, 'stat', onWarning, VOICE_STAT_MAX)
+        if (line !== undefined) stats[key] = line
       }
       if (Object.keys(stats).length > 0) panel.stats = stats
     }
@@ -423,7 +428,18 @@ export function mergeVoicePacks(...layers: (VoicePack | undefined)[]): VoicePack
     }
     if (layer.overrides.toolRemaining !== undefined) overrides.toolRemaining = layer.overrides.toolRemaining
     if (layer.overrides.whispers !== undefined) {
-      overrides.whispers = { ...overrides.whispers, ...layer.overrides.whispers }
+      const previous = overrides.whispers
+      const layerWhispers = layer.overrides.whispers
+      const categories = previous?.categories !== undefined || layerWhispers.categories !== undefined
+        ? { ...(previous?.categories ?? {}), ...(layerWhispers.categories ?? {}) }
+        : undefined
+      const results = previous?.results !== undefined || layerWhispers.results !== undefined
+        ? { ...(previous?.results ?? {}), ...(layerWhispers.results ?? {}) }
+        : undefined
+      overrides.whispers = {
+        ...(categories === undefined ? {} : { categories }),
+        ...(results === undefined ? {} : { results }),
+      }
     }
     if (layer.panel !== undefined) {
       panelSeen = true

@@ -133,7 +133,8 @@ export function normalizePetRemarks(
       .map(line => line.trim())
       .filter(line => line !== '')
       .slice(0, REMARK_LINES_MAX)
-      .map(line => line.slice(0, REMARK_LINE_MAX))
+      .map(line => line.slice(0, REMARK_LINE_MAX).trim())
+      .filter(line => line !== '')
     if (lines.length === 0) {
       onWarning('remarks slot ' + key + ' carries no usable lines')
       continue
@@ -175,6 +176,7 @@ export class RemarkPicker {
 
   pickAt(kind: RemarkKind, count: number): string {
     const pool = this.pools[kind]
-    return pool[Math.max(0, Math.floor(count)) % pool.length]!
+    const safe = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
+    return pool[safe % pool.length]!
   }
 }

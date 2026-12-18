@@ -52,7 +52,7 @@ function validateFrames2dConfig(config: unknown): PetFrames2dConfig {
     if (!isRecord(raw) || !Array.isArray(raw.frames) || raw.frames.length === 0
       || raw.frames.some(f => typeof f !== 'string' || f === '')
       || !Array.isArray(raw.durations) || raw.durations.length !== raw.frames.length
-      || raw.durations.some(d => typeof d !== 'number' || !(d > 0))) {
+      || raw.durations.some(d => typeof d !== 'number' || !Number.isFinite(d) || d <= 0 || d > 2_147_483_647)) {
       throw new Error('frames2d track ' + JSON.stringify(name) + ' needs same-length frames/durations')
     }
     tracks[name] = {
