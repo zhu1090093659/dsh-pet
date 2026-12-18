@@ -106,4 +106,4 @@ git log --no-merges --format='%h %ad %s' --date=short --grep='^fix' -i | wc -l
 | frames2d `validateConfig` 接受 Infinity/1e400 duration | `src/client/renderers/frames2d.ts` | 021b67b | 「operator validating arbitrary frames2d durations rejects non-finite and over-range values」 |
 | frames2d/商店资产 URL 未按段编码，含 `%`/空格/Unicode 的帧无法经路由回取 | `src/registry.ts` | 021b67b | 「operator requesting every frames2d frame URL gets the frame bytes even for space, percent and unicode names」 |
 
-本轮修复统计：22 条缺陷，22 条属性回归映射（`tests/counterexample-pbt.spec.ts` 共 25 条用例，含 4 条纯属性/幂等补充断言），当前无遗留 counterexample。
+本轮修复统计：22 条缺陷，22 条属性回归映射（`tests/counterexample-pbt.spec.ts` 共 25 条用例，覆盖以上 22 条缺陷及伴随的幂等/边界属性），当前无遗留 counterexample。
