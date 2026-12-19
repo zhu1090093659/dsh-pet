@@ -10,7 +10,7 @@ import { loadPetRegistry, type PetRegistry } from '../src/registry.ts'
 import { PetService } from '../src/service.ts'
 import { loadPetPersist, type PetDisplayConfig } from '../src/persist.ts'
 import { asJsonObject, readBoundedJson, readJsonBody, withIdentityEncoding, writeJson } from '../src/http.ts'
-import { isPairedOrLoopbackAllowed } from '../src/pair-access.ts'
+import { isConnectionOrLoopbackAllowed } from '../src/pair-access.ts'
 import { isPetAllowed } from '../src/access.ts'
 import {
   isIPv4Loopback,
@@ -302,8 +302,8 @@ describe('loopback fence invariants', () => {
   })
 })
 
-describe('pair access invariants', () => {
-  it('operator admitted through pair access only by loopback, a complete connection admission or a boolean true pairing', () => {
+describe('connection access invariants', () => {
+  it('operator admitted only by loopback or a complete official connection admission', () => {
     // Given loopback and LAN requests and a table of context shapes
     const loopback = makeRequest('GET', '/')
     const lan = makeRequest('GET', '/', '192.168.1.20', { host: 'dsh.example:443' })
@@ -311,12 +311,7 @@ describe('pair access invariants', () => {
     const rejecting = { admit: () => ({ rejection: { status: 401 } }) }
     const throwing = { admit: () => { throw new Error('admit failed') } }
     const incomplete = { admit: () => ({ peer: undefined }) }
-    const paired = { isPairedDevice: () => true }
-    const unpaired = { isPairedDevice: () => false }
-    const truthy = { isPairedDevice: () => 1 }
-    const throwingCtx = Object.defineProperty({}, 'remoteWebUiPairing', {
-      get(): never { throw new Error('un-injected service') },
-    })
+    const legacy = { isPairedDevice: () => true }
     const cases: Array<[string, unknown, IncomingMessage, boolean]> = [
       ['loopback with empty ctx', {}, loopback, true],
       ['loopback short-circuits a throwing get', { get: () => { throw new Error('boom') } }, loopback, true],
@@ -325,19 +320,13 @@ describe('pair access invariants', () => {
       ['LAN rejected by connection.rejection', { get: (name: string) => name === 'connection' ? rejecting : undefined }, lan, false],
       ['LAN with incomplete admission object', { get: (name: string) => name === 'connection' ? incomplete : undefined }, lan, false],
       ['LAN with throwing admit', { get: (name: string) => name === 'connection' ? throwing : undefined }, lan, false],
-      ['LAN with throwing admit falls back to pairing', { get: (name: string) => name === 'connection' ? throwing : name === 'remoteWebUiPairing' ? paired : undefined }, lan, true],
-      ['LAN paired device true', { get: (name: string) => name === 'remoteWebUiPairing' ? paired : undefined }, lan, true],
-      ['LAN paired device false', { get: (name: string) => name === 'remoteWebUiPairing' ? unpaired : undefined }, lan, false],
-      ['LAN paired device truthy non-boolean', { get: (name: string) => name === 'remoteWebUiPairing' ? truthy : undefined }, lan, false],
-      ['LAN ctx.get answers undefined and property is not consulted', { get: () => undefined, remoteWebUiPairing: paired }, lan, false],
-      ['LAN property pairing works without ctx.get', { remoteWebUiPairing: paired }, lan, true],
-      ['LAN property getter throwing counts as unpaired', throwingCtx, lan, false],
+      ['LAN with paired-device-shaped service only', { get: () => legacy }, lan, false],
       ['LAN connection service via property', { connection: admitting }, lan, true],
     ]
     // When the shared fence and the pet wrapper evaluate each context
     for (const [name, ctx, req, expected] of cases) {
       // Then both entry points agree with the table
-      expect(isPairedOrLoopbackAllowed(ctx as never, req), name).toBe(expected)
+      expect(isConnectionOrLoopbackAllowed(ctx as never, req), name).toBe(expected)
       expect(isPetAllowed(ctx as never, req), name).toBe(expected)
     }
   })

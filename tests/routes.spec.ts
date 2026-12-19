@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -211,7 +211,7 @@ describe('pet routes', () => {
     expect(asset.body()).toContain('loopback-only')
   })
 
-  it('allows a LAN client with a live paired-device cookie on API and assets', async () => {
+  it('allows a remote client admitted by the official connection on API and assets', async () => {
     const probe = () => {
       let status = 0
       let body = ''
@@ -224,22 +224,28 @@ describe('pet routes', () => {
         body: () => body,
       }
     }
-    const pairedCtx = { get: () => ({ isPairedDevice: () => true }) }
-    const pairedRoutes = makePetRoutes({ service, ctx: pairedCtx as never })
+    const admit = vi.fn(() => ({ peer: { id: 'remote-1' } }))
+    const remoteCtx = { get: (name: string) => name === 'connection' ? { admit } : undefined }
+    const admittedRoutes = makePetRoutes({ service, ctx: remoteCtx as never })
     const lanRequest = {
       method: 'GET',
       socket: { remoteAddress: '192.168.1.9' },
       headers: { host: 'dsh.thinkmoon.cn', cookie: 'dsh_pair=dev-1' },
     }
     const api = probe()
-    const apiRoute = pairedRoutes.find(route => route.kind === 'exact' && route.path === '/api/pet/state')
+    const apiRoute = admittedRoutes.find(route => route.kind === 'exact' && route.path === '/api/pet/state')
     await apiRoute!.handler(lanRequest as never, api.res as never)
     expect(api.status()).toBe(200)
-
     const asset = probe()
-    const assetRoute = pairedRoutes.find(route => route.kind === 'prefix' && route.path === '/pet')
+    const assetRoute = admittedRoutes.find(route => route.kind === 'prefix' && route.path === '/pet')
     await assetRoute!.handler({ ...lanRequest, url: '/pet/whale-girl/pet.json' } as never, asset.res as never)
     expect(asset.status()).toBe(200)
+    expect(admit).toHaveBeenCalledWith(lanRequest)
+
+    const legacyRoutes = makePetRoutes({ service, ctx: { get: () => ({ isPairedDevice: () => true }) } as never })
+    const refused = probe()
+    await legacyRoutes.find(route => route.kind === 'exact' && route.path === '/api/pet/state')!.handler(lanRequest as never, refused.res as never)
+    expect(refused.status()).toBe(403)
   })
 })
 describe('decoration routes (pet-center M5, #567)', () => {

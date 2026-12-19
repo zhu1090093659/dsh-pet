@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
-import { isPairedOrLoopbackAllowed } from './pair-access.ts'
+import { isConnectionOrLoopbackAllowed } from './pair-access.ts'
 
 export function isPetAllowed(ctx: Context, request: IncomingMessage): boolean {
-  return isPairedOrLoopbackAllowed(ctx, request)
+  return isConnectionOrLoopbackAllowed(ctx, request)
 }
