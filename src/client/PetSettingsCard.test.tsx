@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { BUBBLE_SCALE_RANGE, INSET_RANGE, PetSettingsCard, PetSettingsCardController, SIZE_RANGE, type PetSettings } from './PetSettingsCard.tsx'
@@ -288,6 +288,61 @@ describe('the coarse sliders on the display fields', () => {
     expect(SIZE_RANGE).toMatchObject({ min: DISPLAY_SIZE_MIN, max: DISPLAY_SIZE_MAX })
     expect(BUBBLE_SCALE_RANGE).toMatchObject({ min: BUBBLE_SCALE_MIN, max: BUBBLE_SCALE_MAX })
     expect(INSET_RANGE.max).toBeLessThanOrEqual(DISPLAY_INSET_MAX)
+  })
+})
+
+describe('pet settings field hints in help bubbles', () => {
+  it('keeps card and field hints in bubbles while showing invalidLabel in the body', async () => {
+    vi.useFakeTimers()
+    const { scope } = readyForm({ size: 160 })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/pet/pets') return response([{ id: 'whale-girl', displayName: '鲸鱼娘' }])
+      if (path === '/api/pet/state') return response({ pet: { id: 'whale-girl' }, display: { visible: true } })
+      throw new Error('unexpected request: ' + path)
+    }))
+    const controller = new PetSettingsCardController(scope)
+    await vi.advanceTimersByTimeAsync(0)
+    const face = controller.inject()
+    const store = face.hooks.petSettingsCard
+
+    const { container } = render(
+      <PetSettingsCard
+        t={t}
+        usePetSettingsCard={select => useSyncExternalStore(store.subscribe, () => select(store.getSnapshot()))}
+        save={face.save}
+        discard={face.discard}
+        edit={face.edit}
+        resetField={face.resetField}
+        refreshPets={face.refreshPets}
+      />,
+    )
+
+    for (const fieldHint of ['settings.visibleHint', 'settings.sizeHint', 'settings.rightHint', 'settings.bottomHint', 'settings.decorationHint', 'settings.statusBubblesHint', 'settings.bubbleScaleHint']) {
+      expect(screen.queryByText(t(fieldHint))).toBeNull()
+    }
+    expect(screen.getByText(t('settings.description')).textContent).toBe(t('settings.description'))
+    expect(screen.getByText(t('settings.petHint')).textContent).toBe(t('settings.petHint'))
+    expect(screen.queryByRole('button', { name: '? ' + t('settings.title') })).toBeNull()
+    expect(screen.queryByRole('button', { name: '? ' + t('settings.pet') })).toBeNull()
+
+    for (const labelKey of ['settings.visible', 'settings.size', 'settings.right', 'settings.bottom', 'settings.decoration', 'settings.statusBubbles', 'settings.bubbleScale'] as const) {
+      const trigger = screen.getByRole('button', { name: '? ' + t(labelKey) })
+      expect(trigger.parentElement?.closest('button')).toBeNull()
+      expect(trigger.closest('label')).toBeNull()
+      expect(trigger.parentElement?.closest('label')).toBeNull()
+    }
+
+    const sizeHelp = screen.getByRole('button', { name: '? ' + t('settings.size') })
+    fireEvent.click(sizeHelp)
+    expect(screen.getByRole('tooltip').textContent).toBe(t('settings.sizeHint'))
+    fireEvent.click(sizeHelp)
+
+    fireEvent.change(screen.getByLabelText(t('settings.size')), { target: { value: 'not-a-number' } })
+    expect(screen.getByText(t('settings.invalidNumber')).tagName).toBe('P')
+    expect(screen.queryByText(t('settings.sizeHint'))).toBeNull()
+    expect([...container.querySelectorAll('p')].filter(p => /invalid/i.test(p.className))).toHaveLength(1)
+    controller.dispose()
   })
 })
 

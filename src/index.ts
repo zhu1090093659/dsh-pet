@@ -140,7 +140,31 @@ export interface PetFormConfig {
   petId?: LiveField<string | undefined>
 }
 
-export const Config = z.object({
+export interface PetFormInput {
+  visible?: boolean
+  size?: number
+  right?: number
+  bottom?: number
+  bubbleScale?: number
+  petId?: string
+  enabled?: boolean
+  decorationEnabled?: boolean
+  statusBubbles?: PetStatusBubbleMode
+}
+
+interface PetFormOutput {
+  visible: Volatile<boolean>
+  size: Volatile<number>
+  right: Volatile<number>
+  bottom: Volatile<number>
+  bubbleScale: Volatile<number>
+  petId: Volatile<string | undefined>
+  enabled: Volatile<boolean>
+  decorationEnabled: Volatile<boolean>
+  statusBubbles: Volatile<PetStatusBubbleMode | undefined>
+}
+
+export const Config: z<PetFormInput, PetFormOutput> = z.object({
   visible: z.boolean().default(PET_FORM_DEFAULTS.visible).volatile(),
   size: z.number().step(1).min(DISPLAY_SIZE_MIN).max(DISPLAY_SIZE_MAX).default(PET_FORM_DEFAULTS.size).volatile(),
   right: z.number().step(1).min(0).max(DISPLAY_INSET_MAX).default(PET_FORM_DEFAULTS.right).volatile(),

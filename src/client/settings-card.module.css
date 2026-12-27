@@ -186,8 +186,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
   grid-template-areas:
-    "head control"
-    "hint control";
+    "head control";
   align-items: center;
   gap: 4px 24px;
   padding: 16px 0;
@@ -195,13 +194,16 @@
 
 .field > .head {
   grid-area: head;
+  min-width: 0;
 }
 
-.field > :is(.hint, .invalid) {
-  grid-area: hint;
+.field > .invalid {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
 }
 
-.field > :not(.head, .hint, .invalid) {
+.field > :not(.head, .invalid) {
   grid-area: control;
   justify-self: end;
   max-width: 100%;
@@ -214,7 +216,19 @@
 .head {
   align-items: center;
   gap: 8px;
+  min-width: 0;
   display: flex;
+}
+
+.labelGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.labelGroup > .label {
+  flex: 0 1 auto;
 }
 
 .label {
@@ -408,12 +422,15 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "head"
-      "hint"
       "control";
     row-gap: 8px;
   }
 
-  .field > :not(.head, .hint, .invalid) {
+  .field > .invalid {
+    grid-row: 3;
+  }
+
+  .field > :not(.head, .invalid) {
     justify-self: start;
   }
 
@@ -627,13 +644,6 @@
 
 .invalid {
   color: var(--dsw-alias-state-error-primary, #b42318);
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.hint {
-  color: var(--dsw-alias-label-secondary);
   margin: 0;
   font-size: 12px;
   line-height: 18px;
