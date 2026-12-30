@@ -41,6 +41,7 @@ export interface PetSettingsCardFace extends CardActions {
   hooks: {
     petSettingsCard: SnapshotStore<PetSettingsCardState>
   }
+  load(): void
   refreshPets(): void
 }
 
@@ -52,9 +53,15 @@ export const BUBBLE_SCALE_RANGE = { min: 0.5, max: 2, step: 0.05 }
 
 type PetChoice = PetPreviewDefinition
 
+class PetHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
 async function fetchPetChoices(): Promise<PetChoice[]> {
   const response = await fetch('/api/pet/pets', { cache: 'no-store' })
-  if (!response.ok) throw new Error('pet pets failed: ' + response.status)
+  if (!response.ok) throw new PetHttpError('pet pets failed: ' + response.status, response.status)
   return (await response.json()) as PetChoice[]
 }
 
@@ -103,12 +110,6 @@ export class PetSettingsCardController {
       choiceField('petId', this.petChoices),
     ])
     this.store = this.form.bind(() => this.projection())
-    this.pendingTimer = window.setTimeout(() => {
-      this.pendingTimer = undefined
-      if (this.disposed) return
-      void this.loadPets()
-      void this.loadPetState()
-    }, 0)
   }
 
   private async loadPets(): Promise<void> {
@@ -122,8 +123,9 @@ export class PetSettingsCardController {
       for (const choice of list) this.petLabels.set(choice.id, choice.displayName)
       this.loaded = true
       this.store.set(this.projection())
-    } catch {
+    } catch (error) {
       if (this.disposed) return
+      if (error instanceof PetHttpError && error.status === 404) return
       this.attempts += 1
       if (this.attempts < 3) {
         this.pendingTimer = window.setTimeout(() => {
@@ -137,7 +139,13 @@ export class PetSettingsCardController {
     }
   }
 
-  refreshPets(): void {
+  readonly load = (): void => {
+    if (this.disposed) return
+    void this.loadPetState()
+    void this.loadPets()
+  }
+
+  readonly refreshPets = (): void => {
     if (this.disposed || this.loading) return
     this.loaded = false
     this.attempts = 0
@@ -282,7 +290,8 @@ export class PetSettingsCardController {
         this.petSaveFailed = false
         this.store.set(this.projection())
       },
-      refreshPets: () => { this.refreshPets() },
+      load: this.load,
+      refreshPets: this.refreshPets,
     }
   }
 
@@ -307,7 +316,10 @@ export function PetSettingsCard(props: PetSettingsCardProps) {
   const disabled = !state.writable
   const enabled = state.enabled.text !== 'false'
   const hasChoices = state.petPreviews.length > 0
-  const { refreshPets } = props
+  const { load, refreshPets } = props
+  useEffect(() => {
+    load()
+  }, [load])
   useEffect(() => {
     if (enabled && !hasChoices) refreshPets()
   }, [enabled, hasChoices, refreshPets])
@@ -499,7 +511,7 @@ export type PetSettingsSectionProps =
   & InjectFace<PetSettingsCardFace>
 
 export function PetSettingsSection(props: PetSettingsSectionProps): ReactNode {
-  const { t, usePetSettingsCard, save, discard, edit, resetField, refreshPets } = props
+  const { t, usePetSettingsCard, save, discard, edit, resetField, load, refreshPets } = props
   return (
     <ul className={sectionCss.sectionList} data-dsh-plugin="pet" data-dsh-part="panel">
       <PetSettingsCard
@@ -509,6 +521,7 @@ export function PetSettingsSection(props: PetSettingsSectionProps): ReactNode {
         discard={discard}
         edit={edit}
         resetField={resetField}
+        load={load}
         refreshPets={refreshPets}
       />
     </ul>

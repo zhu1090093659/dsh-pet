@@ -103,12 +103,18 @@ function sectionProps(scope: ConfigForm<PetSettings>) {
 }
 
 describe('PetSettingsSection', () => {
-  it('defers the first registry request until client plugin startup completes', async () => {
+  it('defers the first registry request from construction until the section mounts', async () => {
+    // Given a constructed controller whose section has not been rendered
     const controller = new PetSettingsCardController(new FakeScope({}))
+    await Promise.resolve()
 
+    // When microtasks run before mount, construction alone requests nothing
     expect(fetch).not.toHaveBeenCalled()
-    await waitFor(() => { expect(fetch).toHaveBeenCalledWith('/api/pet/pets', { cache: 'no-store' }) })
     controller.dispose()
+
+    // Then mounting the section issues the registry read
+    render(<PetSettingsSection {...sectionProps(new FakeScope({}))} />)
+    await waitFor(() => { expect(fetch).toHaveBeenCalledWith('/api/pet/pets', { cache: 'no-store' }) })
   })
 
   it('user flips the header switch and the pet is turned off at once', async () => {
@@ -260,4 +266,3 @@ describe('atlas image load retry mechanism', () => {
     }
   })
 })
-

@@ -32,8 +32,8 @@ function unavailableForm() {
   return { scope, mutate }
 }
 
-function response(value: unknown, ok = true): Response {
-  return { ok, status: ok ? 200 : 500, json: async () => value } as Response
+function response(value: unknown, ok = true, status = ok ? 200 : 500): Response {
+  return { ok, status, json: async () => value } as Response
 }
 
 function readyForm(value: PetSettings) {
@@ -87,8 +87,9 @@ describe('pet selection without a Host settings form', () => {
     })
     vi.stubGlobal('fetch', fetch)
     const controller = new PetSettingsCardController(scope)
-    await vi.advanceTimersByTimeAsync(0)
     const face = controller.inject()
+    face.load()
+    await vi.advanceTimersByTimeAsync(0)
     const state = () => face.hooks.petSettingsCard.getSnapshot()
 
     // When the user chooses the maid whale
@@ -119,8 +120,9 @@ describe('pet selection without a Host settings form', () => {
       throw new Error('unexpected request: ' + path)
     }))
     const controller = new PetSettingsCardController(scope)
-    await vi.advanceTimersByTimeAsync(0)
     const face = controller.inject()
+    face.load()
+    await vi.advanceTimersByTimeAsync(0)
     // When the user picks a pet the pet API refuses
     face.edit('petId', 'jyn')
     await vi.waitFor(() => { expect(face.hooks.petSettingsCard.getSnapshot().saving).toBe(false) })
@@ -148,8 +150,9 @@ describe('pet visibility without a Host settings form', () => {
     })
     vi.stubGlobal('fetch', fetch)
     const controller = new PetSettingsCardController(scope)
-    await vi.advanceTimersByTimeAsync(0)
     const face = controller.inject()
+    face.load()
+    await vi.advanceTimersByTimeAsync(0)
     const state = () => face.hooks.petSettingsCard.getSnapshot()
 
     // When the user switches the pet off
@@ -178,8 +181,9 @@ describe('pet visibility without a Host settings form', () => {
       throw new Error('unexpected request: ' + path)
     }))
     const controller = new PetSettingsCardController(scope)
-    await vi.advanceTimersByTimeAsync(0)
     const face = controller.inject()
+    face.load()
+    await vi.advanceTimersByTimeAsync(0)
     // When the user flips a visibility the pet API refuses
     face.edit('visible', 'false')
     await vi.waitFor(() => { expect(face.hooks.petSettingsCard.getSnapshot().saving).toBe(false) })
@@ -201,7 +205,6 @@ describe('pet settings card rendered without a Host settings form', () => {
       throw new Error('unexpected request: ' + path)
     }))
     const controller = new PetSettingsCardController(scope)
-    await vi.advanceTimersByTimeAsync(0)
     const face = controller.inject()
     const store = face.hooks.petSettingsCard
 
@@ -214,9 +217,11 @@ describe('pet settings card rendered without a Host settings form', () => {
         discard={face.discard}
         edit={face.edit}
         resetField={face.resetField}
+        load={face.load}
         refreshPets={face.refreshPets}
       />,
     )
+    await vi.advanceTimersByTimeAsync(0)
 
     // Then the pet choice and the switch that turns the pet off are both on screen
     expect(screen.getByLabelText(t('settings.pet'))).toBeTruthy()
@@ -252,6 +257,7 @@ describe('the status bubble switch on the Host settings form', () => {
         discard={face.discard}
         edit={face.edit}
         resetField={face.resetField}
+        load={face.load}
         refreshPets={face.refreshPets}
       />,
     )
@@ -314,6 +320,7 @@ describe('pet settings field hints in help bubbles', () => {
         discard={face.discard}
         edit={face.edit}
         resetField={face.resetField}
+        load={face.load}
         refreshPets={face.refreshPets}
       />,
     )
@@ -347,15 +354,15 @@ describe('pet settings field hints in help bubbles', () => {
 })
 
 describe('the pet registry while the plugin is off', () => {
-  it('re-reads the list when the master switch is turned on, without a page reload', async () => {
-    // Given the plugin is off, so the pet API never served the registry
+  it('user turning the plugin on re-reads the list once without 404 retries while off', async () => {
+    // Given the plugin is off, so the host leaves the pet routes unregistered
     vi.useFakeTimers()
     const { scope } = readyForm({ enabled: false })
     let apiServing = false
     const fetch = vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input)
       if (path === '/api/pet/pets') {
-        if (!apiServing) return response({ error: 'not registered' }, false)
+        if (!apiServing) return response({ error: 'not found' }, false, 404)
         return response([{ id: 'whale-girl', displayName: '鲸鱼娘' }])
       }
       if (path === '/api/pet/state') return response({ pet: { id: 'whale-girl' }, display: { visible: false } })
@@ -363,11 +370,11 @@ describe('the pet registry while the plugin is off', () => {
     })
     vi.stubGlobal('fetch', fetch)
     const controller = new PetSettingsCardController(scope)
-    await vi.advanceTimersByTimeAsync(0)
     const face = controller.inject()
     const state = () => face.hooks.petSettingsCard.getSnapshot()
+    const petsReads = () => fetch.mock.calls.filter(([url]) => String(url) === '/api/pet/pets').length
 
-    // When the card renders with the plugin off, there is nothing to pick
+    // When the card mounts with the plugin off and 30 seconds elapse, nothing retries
     render(
       <PetSettingsCard
         t={t}
@@ -376,19 +383,149 @@ describe('the pet registry while the plugin is off', () => {
         discard={face.discard}
         edit={face.edit}
         resetField={face.resetField}
+        load={face.load}
         refreshPets={face.refreshPets}
       />,
     )
-    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(30_000)
     expect(state().petPreviews).toHaveLength(0)
+    expect(petsReads()).toBe(1)
 
     // When the plugin is turned on, the API exists and the card asks it again
     apiServing = true
     face.edit('enabled', 'true')
 
-    // Then the picker fills without the reader touching the page
+    // Then the picker fills from that single extra read and still schedules no retries
     await vi.waitFor(() => { expect(state().petPreviews).toHaveLength(1) })
     expect(state().petId.text).toBe('whale-girl')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(petsReads()).toBe(2)
+    controller.dispose()
+  })
+
+  it('user opening the card loads pets and state on mount rather than from construction', async () => {
+    // Given a constructed controller whose card has not mounted yet
+    vi.useFakeTimers()
+    const { scope } = readyForm({ enabled: false })
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/pet/pets') return response([{ id: 'whale-girl', displayName: '鲸鱼娘' }])
+      if (path === '/api/pet/state') return response({ pet: { id: 'whale-girl' }, display: { visible: false } })
+      throw new Error('unexpected request: ' + path)
+    })
+    vi.stubGlobal('fetch', fetch)
+    const controller = new PetSettingsCardController(scope)
+    const face = controller.inject()
+
+    // When 10 seconds pass before mount, no request has been sent
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fetch.mock.calls).toHaveLength(0)
+
+    // When the card mounts and re-renders in place
+    const view = render(
+      <PetSettingsCard
+        t={t}
+        usePetSettingsCard={select => useSyncExternalStore(face.hooks.petSettingsCard.subscribe, () => select(face.hooks.petSettingsCard.getSnapshot()))}
+        save={face.save}
+        discard={face.discard}
+        edit={face.edit}
+        resetField={face.resetField}
+        load={face.load}
+        refreshPets={face.refreshPets}
+      />,
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    view.rerender(
+      <PetSettingsCard
+        t={t}
+        usePetSettingsCard={select => useSyncExternalStore(face.hooks.petSettingsCard.subscribe, () => select(face.hooks.petSettingsCard.getSnapshot()))}
+        save={face.save}
+        discard={face.discard}
+        edit={face.edit}
+        resetField={face.resetField}
+        load={face.load}
+        refreshPets={face.refreshPets}
+      />,
+    )
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    // Then mount issued exactly one catalog read and one state read and no polling loop
+    const state = face.hooks.petSettingsCard.getSnapshot()
+    expect(state.petPreviews.map(pet => pet.id)).toEqual(['whale-girl'])
+    expect(fetch.mock.calls.filter(([url]) => String(url) === '/api/pet/pets')).toHaveLength(1)
+    expect(fetch.mock.calls.filter(([url]) => String(url) === '/api/pet/state')).toHaveLength(1)
+    controller.dispose()
+  })
+
+  it('user seeing 404 responses gets no three-second retry on either endpoint', async () => {
+    // Given both pet HTTP endpoints answer 404 because the feature is disabled
+    vi.useFakeTimers()
+    const { scope } = readyForm({ enabled: false })
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/pet/pets' || path === '/api/pet/state') return response({ error: 'not found' }, false, 404)
+      throw new Error('unexpected request: ' + path)
+    })
+    vi.stubGlobal('fetch', fetch)
+    const controller = new PetSettingsCardController(scope)
+    const face = controller.inject()
+
+    // When the card mounts and half a minute passes
+    render(
+      <PetSettingsCard
+        t={t}
+        usePetSettingsCard={select => useSyncExternalStore(face.hooks.petSettingsCard.subscribe, () => select(face.hooks.petSettingsCard.getSnapshot()))}
+        save={face.save}
+        discard={face.discard}
+        edit={face.edit}
+        resetField={face.resetField}
+        load={face.load}
+        refreshPets={face.refreshPets}
+      />,
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    // Then neither endpoint was queried again and the card stays out of fallback mode
+    const state = face.hooks.petSettingsCard.getSnapshot()
+    expect(state.petPreviews).toHaveLength(0)
+    expect(state.petSelectionFallback).toBe(false)
+    expect(fetch.mock.calls.filter(([url]) => String(url) === '/api/pet/pets')).toHaveLength(1)
+    expect(fetch.mock.calls.filter(([url]) => String(url) === '/api/pet/state')).toHaveLength(1)
+    controller.dispose()
+  })
+
+  it('user with transient 500 responses still gets bounded retries until the list loads', async () => {
+    // Given the pet routes exist but the first two catalog reads fail with 500
+    vi.useFakeTimers()
+    const { scope } = readyForm({ enabled: true })
+    let catalogReads = 0
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input)
+      if (path === '/api/pet/pets') {
+        catalogReads += 1
+        if (catalogReads < 3) return response({ error: 'busy' }, false, 500)
+        return response([{ id: 'whale-girl', displayName: '鲸鱼娘' }])
+      }
+      if (path === '/api/pet/state') return response({ pet: { id: 'whale-girl' }, display: { visible: true } })
+      throw new Error('unexpected request: ' + path)
+    })
+    vi.stubGlobal('fetch', fetch)
+    const controller = new PetSettingsCardController(scope)
+    const face = controller.inject()
+
+    // When the card mounts and the 3-second retry windows elapse
+    face.load()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(face.hooks.petSettingsCard.getSnapshot().petPreviews).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(catalogReads).toBe(2)
+    expect(face.hooks.petSettingsCard.getSnapshot().petPreviews).toHaveLength(0)
+
+    // Then the third read fills the choices and stops retrying
+    await vi.advanceTimersByTimeAsync(3_000)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(face.hooks.petSettingsCard.getSnapshot().petPreviews).toHaveLength(1)
+    expect(catalogReads).toBe(3)
     controller.dispose()
   })
 })

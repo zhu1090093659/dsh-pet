@@ -1,0 +1,30 @@
+# Agent Note: Pet settings card loads on mount and does not retry 404 catalog reads
+
+Status: implemented
+
+## Problem
+
+`PetSettingsCardController` is constructed in the client plugin's `apply()` so a single instance can back the registered settings section (`web-ui.extension` or legacy `settings.section`). Its constructor scheduled a `0` ms timer that immediately ran `loadPets()` and `loadPetState()` on every Web GUI page load, regardless of whether the user ever opened the pet settings card and regardless of the master `enabled` flag.
+
+When `enabled` is `false`, the host intentionally leaves `/api/pet/*` unregistered (`syncRoutes` in `src/index.ts` only mounts routes while enabled) and the host answers `404`. `loadPetState()` swallowed the rejection after one read, but `loadPets()` treated every failure alike and retried after `3000` ms until `attempts` reached 3. One page load therefore emitted three `/api/pet/pets` 404s at roughly 0, 3 and 6 seconds plus one `/api/pet/state` 404, and the browser logged four `Failed to load resource: 404` console errors for a card that was never displayed. Separately, `PetSettingsCard` already called `refreshPets()` from an effect when `enabled && !hasChoices`, and `refreshPets()` reset `attempts` and `loaded`, overlapping with the constructor's retry timer.
+
+## Decision
+
+- **`PetSettingsCardController` performs no I/O from its constructor.** Construction only builds `CardForm` and binds `this.store`. Loading happens when the card mounts: `PetSettingsCardFace` gains `load(): void`, `inject()` exposes the controller's stable `load` arrow property, and `PetSettingsCard` calls it from `useEffect(() => { load() }, [load])`. `load()` invokes `loadPetState()` and `loadPets()`; `loadPets()` itself skips when `loaded` is already true and is guarded by `loading`.
+- **Mount load and force-refresh stay distinct and never double-fetch on mount.** `load` and `refreshPets` are stable readonly arrow properties (`inject()` passes `this.load` and `this.refreshPets` directly, so re-renders or repeated `inject()` calls keep the same reference). The mount `load()` sets `this.loading = true` synchronously before awaiting `fetchPetChoices()`, so the existing `enabled && !hasChoices` mount effect that calls `refreshPets()` no-ops on the same commit. Turning `enabled` from false to true later still runs that effect and calls `refreshPets()`, which resets `loaded` and `attempts` and reloads the catalog without a page reload.
+- **HTTP 404 stops the catalog load without a retry timer.** `fetchPetChoices()` throws `PetHttpError` carrying `response.status`. In `loadPets()`, a `404` rejection returns before incrementing `attempts` or scheduling the `3000` ms timer, so an unregistered/disabled pet API costs one catalog read per card mount and nothing else. `loadPetState()` makes no retry after failure either. Non-404 failures (network rejections, 5xx, or other non-404 HTTP errors) keep the existing bounded retry (`attempts < 3` at `3000` ms intervals), and `dispose()` still clears `pendingTimer`.
+
+## Alternatives considered
+
+- **Keep the constructor warm-up but skip it when `enabled` is false.** Rejected: it still fetches at startup for `unavailable` or `loading` settings snapshots (`enabled()` in `src/client/index.ts` treats `unavailable` as enabled until the form settles), and it keeps preloading a settings card the user may never open. Moving both reads to card mount addresses the cause rather than special-casing one flag value.
+- **Remove the three-second retry for all failures.** Rejected: a missing route (404 while disabled) and a transient failure (500 or network hiccup) are different conditions. Only 404 gains no-retry behavior; transient failures keep bounded retries so a briefly restarting host does not leave an open card permanently empty.
+- **Reuse `refreshPets()` as the mount loader and fold `loadPetState()` into it.** Rejected: `refreshPets()` resets `attempts` and `loaded`, which would wipe the retry budget on mount re-runs and force a catalog refetch on every mount even when choices are already loaded, while also firing an extra `/api/pet/state` read every time `enabled` flips. A separate `load()` leaves `refreshPets()`'s explicit force-refresh contract intact.
+- **Make the host answer `200` with an empty catalog while `enabled: false` just to silence browser console 404 lines.** Rejected: `syncRoutes()` unregisters pet routes on purpose when disabled so a disabled plugin serves no pet API surface. Changing host route exposure to hide client-side over-fetching weakens that boundary without fixing the client load lifecycle.
+
+## Consequences
+
+- With the pet master switch off and the settings card never opened, client startup issues zero `/api/pet/pets` or `/api/pet/state` requests from `PetSettingsCardController`; floating pet UI behavior when enabled is unchanged.
+- Opening the pet settings card while its HTTP routes are absent (`enabled: false`) issues one `/api/pet/pets` and one `/api/pet/state` request on mount and stops: advancing 30 seconds produces zero further requests. Remounting the card later retries once on mount; flipping the master switch on reloads the catalog from the now-live API and fills the picker.
+- Regression tests in `src/client/PetSettingsCard.test.tsx` (three net-new cases: construction-free mount load, 404 no-retry on both endpoints, and preserved bounded retry on 500, plus the updated off-to-on test asserting exactly 1 catalog read while off and 2 total after enabling), `tests/pet-section.spec.tsx` and `tests/pet-settings-dispose.spec.tsx` pin the mount-driven contract and timer disposal.
+- Satellite CI gates ran locally and exited 0: `node --test scripts/dsh-pet-migrate-v2.test.mjs scripts/dsh-pet.test.mjs` (22 tests), `pnpm typecheck`, `pnpm test` (69 files, 812 tests), and `pnpm build`.
+- A running `dsh web` host serves whichever `clientPath` `dsh-client-modules` resolved at startup. If a profile resolves `@linxin666/dsh-pet` to an npm store copy rather than a symlinked checkout, rebuilding this checkout alone does not change the bundle that host serves.

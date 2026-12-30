@@ -47,7 +47,7 @@ afterEach(() => {
 })
 
 describe('PetSettingsCardController timer cleanup', () => {
-  it('cancels the deferred first registry load on dispose', async () => {
+  it('starts no registry load from construction alone', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify([
       { id: 'whale-girl', displayName: '鲸鱼娘（原版）' },
     ]), {
@@ -57,10 +57,10 @@ describe('PetSettingsCardController timer cleanup', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const controller = new PetSettingsCardController(fakeScope())
-    controller.dispose()
 
     await vi.advanceTimersByTimeAsync(1000)
     expect(fetchMock).not.toHaveBeenCalled()
+    controller.dispose()
   })
 
   it('cancels the pending retry timer on dispose', async () => {
@@ -69,6 +69,7 @@ describe('PetSettingsCardController timer cleanup', () => {
     const petRequests = () => fetchMock.mock.calls.filter(call => String(call[0]) === '/api/pet/pets').length
 
     const controller = new PetSettingsCardController(fakeScope())
+    controller.load()
     await vi.advanceTimersByTimeAsync(0)
     // Given the first registry request failed and scheduled its 3s retry
     expect(petRequests()).toBe(1)
@@ -94,6 +95,7 @@ describe('PetSettingsCardController timer cleanup', () => {
 
     const controller = new PetSettingsCardController(fakeScope())
     const setSpy = setSpyOf(controller)
+    controller.load()
     await vi.advanceTimersByTimeAsync(0)
     const publishedBeforeDispose = setSpy.mock.calls.length
     expect(publishedBeforeDispose).toBeGreaterThan(0)
