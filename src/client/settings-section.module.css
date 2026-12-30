@@ -24,7 +24,7 @@
   min-width: 0;
   padding: 16px;
   border: 1px solid color-mix(in srgb, currentColor 13%, transparent);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 12px);
   background: color-mix(in srgb, currentColor 3%, transparent);
 }
 
@@ -78,7 +78,7 @@
   min-height: 112px;
   padding: 9px 7px;
   border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-md, 10px);
   background: color-mix(in srgb, currentColor 3%, transparent);
   color: inherit;
   font: inherit;
@@ -125,7 +125,7 @@
   width: 76px;
   height: 76px;
   overflow: hidden;
-  border-radius: 9px;
+  border-radius: var(--dsw-radius-md, 9px);
   background: color-mix(in srgb, currentColor 5%, transparent);
 }
 

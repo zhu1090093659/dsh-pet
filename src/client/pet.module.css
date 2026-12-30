@@ -28,6 +28,7 @@
   white-space: nowrap;
   padding: calc(4px * var(--pet-bubble-scale, 1)) calc(10px * var(--pet-bubble-scale, 1));
   border-radius: 999px;
+  corner-shape: round;
   font-size: calc(12px * var(--pet-bubble-scale, 1));
   line-height: 1.4;
   color: #f4f7ff;
@@ -101,6 +102,7 @@
   padding: 0 5px;
   border: 1px solid rgba(126, 152, 255, 0.55);
   border-radius: 999px;
+  corner-shape: round;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -210,7 +212,7 @@
   margin-top: 8px;
   background: linear-gradient(165deg, rgba(19, 28, 54, 0.95), rgba(7, 11, 26, 0.97));
   border: 1px solid rgba(126, 152, 255, 0.3);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 12px);
   padding: 10px 12px;
   color: #e6ebf8;
   font-size: 12px;
@@ -289,7 +291,7 @@
   flex: 1;
   min-width: 0;
   border: 1px solid rgba(126, 152, 255, 0.5);
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm, 6px);
   background: rgba(19, 28, 54, 0.9);
   color: #e6ebf8;
   font-size: 12px;
@@ -310,7 +312,7 @@
 .action {
   flex: 1;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm, 6px);
   padding: 4px 8px;
   font-size: 12px;
   font-weight: 600;
@@ -343,6 +345,7 @@
   background: rgba(7, 11, 26, 0.75);
   color: #8ea6ff;
   border-radius: 999px;
+  corner-shape: round;
   padding: 2px 10px;
   font-size: 11px;
   cursor: pointer;
@@ -398,6 +401,7 @@
   transform: translateY(-100%) translateY(-4px);
   padding: 1px 8px;
   border-radius: 999px;
+  corner-shape: round;
   background: rgba(126, 152, 255, 0.18);
   color: #cdd7ff;
   font-size: 10px;
@@ -415,7 +419,7 @@
   min-width: 180px;
   padding: 10px 12px;
   border: 1px solid rgba(126, 152, 255, 0.25);
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-md, 10px);
   background: rgba(7, 11, 26, 0.92);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   color: #dfe6ff;
@@ -444,7 +448,7 @@
 .gameplayBarTrack {
   flex: 1;
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--dsw-radius-xs, 3px);
   background: rgba(126, 152, 255, 0.15);
   overflow: hidden;
 }
@@ -452,7 +456,7 @@
 .gameplayBarFill {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--dsw-radius-xs, 3px);
   background: linear-gradient(90deg, #7e98ff, #9db4ff);
   transition: width 300ms ease;
 }
@@ -477,7 +481,7 @@
   gap: 4px;
   padding: 8px 6px;
   border: 1px solid rgba(126, 152, 255, 0.25);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-md, 8px);
   background: rgba(126, 152, 255, 0.08);
   color: inherit;
   cursor: pointer;
@@ -518,7 +522,7 @@
   width: 100%;
   padding: 8px 10px;
   border: 1px solid rgba(126, 152, 255, 0.25);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-md, 8px);
   background: rgba(126, 152, 255, 0.08);
   color: inherit;
   cursor: pointer;
@@ -559,6 +563,7 @@
   transform: translateX(-50%);
   padding: 2px 10px;
   border-radius: 999px;
+  corner-shape: round;
   background: rgba(255, 210, 126, 0.92);
   color: #3a2a00;
   font-size: 11px;
@@ -644,6 +649,7 @@
   display: block;
   height: 4px;
   border-radius: 999px;
+  corner-shape: round;
   background: rgba(226, 232, 255, 0.14);
   overflow: hidden;
 }
@@ -652,6 +658,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
+  corner-shape: round;
   background: #6ee7b7;
   transition: width 300ms ease;
 }
