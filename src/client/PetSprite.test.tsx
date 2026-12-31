@@ -617,6 +617,7 @@ describe('PetSprite definition-driven render', () => {
       return ++timerId
     }) as typeof window.setTimeout)
     vi.spyOn(window, 'clearTimeout').mockImplementation(() => {})
+    // This aspect ratio rounds the ornament frame width to zero, so advancing frames keeps the same coordinates.
     renderPet({
       snapshot: { ...snapshot, animation: 'idle', phase: 'idle' },
     })
@@ -1085,6 +1086,42 @@ describe('PetSprite status decoration (pet-center M5, #567)', () => {
     expect(el.style.backgroundPosition).toBe('-72px 0px')
     act(() => { step(161) })
     expect(el.style.backgroundPosition).toBe('0px 0px')
+  })
+
+  it('skips redundant backgroundPosition style assignments when frame coordinates do not change (issue #28)', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: false,
+      media: '(prefers-reduced-motion: reduce)',
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const timers: { at: number; callback: () => void }[] = []
+    let timerId = 0
+    vi.spyOn(window, 'setTimeout').mockImplementation(((callback: () => void, delay = 0) => {
+      timers.push({ at: now + delay, callback })
+      return ++timerId
+    }) as typeof window.setTimeout)
+    vi.spyOn(window, 'clearTimeout').mockImplementation(() => {})
+    renderPet({
+      snapshot: {
+        ...snapshot,
+        bubble: '正在思考',
+        phase: 'thinking',
+        decoration: { ...decoration, cell: { width: 1, height: 37 } },
+      },
+    })
+    const el = ornament()!
+    const styleSetterSpy = vi.spyOn(el.style, 'backgroundPosition', 'set')
+    now = 161
+    act(() => { for (const timer of timers.splice(0)) timer.callback() })
+    expect(el.style.backgroundPosition).toBe('0px 0px')
+    expect(styleSetterSpy).not.toHaveBeenCalled()
   })
 
   it('does not restart the frame loop when an equal-content decoration re-renders', () => {
