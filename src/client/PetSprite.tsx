@@ -63,7 +63,8 @@ function StatusOrnament(props: { decoration: DecorationView; phase: ActivityPhas
     if (el === null) return
     const position = (index: number): string => (-index * frameWidth) + 'px 0px'
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
-    el.style.backgroundPosition = position(segment.from)
+    let lastPosition = position(segment.from)
+    el.style.backgroundPosition = lastPosition
     if (reduceMotion || segment.from === segment.to) return
     let timer = 0
     let index = segment.from
@@ -92,7 +93,11 @@ function StatusOrnament(props: { decoration: DecorationView; phase: ActivityPhas
           else { elapsed = 0; break }
           duration = safeDuration(index)
         }
-        el.style.backgroundPosition = position(index)
+        const nextPosition = position(index)
+        if (nextPosition !== lastPosition) {
+          lastPosition = nextPosition
+          el.style.backgroundPosition = nextPosition
+        }
       }
       if (!decoration.loop && index === segment.to) return
       timer = window.setTimeout(tick, Math.max(1, duration - elapsed))
