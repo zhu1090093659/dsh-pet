@@ -225,7 +225,7 @@ interface ServedSettingsRow {
 
 function servedRow(ctx: Context): ServedSettingsRow | undefined {
   try {
-    const settings = ctx.get('settings', false) as { describe(): readonly ServedSettingsRow[] } | undefined
+    const settings = ctx.get('settings') as { describe(): readonly ServedSettingsRow[] } | undefined
     if (settings === undefined) return undefined
     const rows = settings.describe()
     for (const id of PET_SETTINGS_ROW_IDS) {

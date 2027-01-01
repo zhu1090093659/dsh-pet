@@ -674,7 +674,7 @@ export class PetService extends Service {
   }
 
   private syncSettingsFromPet(): void {
-    const settings = this.ctx.get('settings', false) as { update(ns: string, patch: object): Promise<void> } | undefined
+    const settings = this.ctx.get('settings') as { update(ns: string, patch: object): Promise<void> } | undefined
     if (settings === undefined) return
     const ns = this.settingsNamespaceProvider?.() ?? PET_SETTINGS_NAMESPACE
     const snapshot = this.ledger.snapshot

@@ -7,7 +7,7 @@ interface ConnectionAdmitAccess {
 }
 
 interface LookupCtx {
-  get?(name: string, strict?: boolean): unknown
+  get?(name: string): unknown
   connection?: ConnectionAdmitAccess
 }
 
@@ -15,7 +15,7 @@ export function isConnectionOrLoopbackAllowed(ctx: LookupCtx, request: IncomingM
   if (isLoopbackRequest(request)) return true
   try {
     const candidate = typeof ctx.get === 'function'
-      ? ctx.get('connection', false)
+      ? ctx.get('connection')
       : ctx.connection
     if (candidate === undefined || candidate === null || typeof (candidate as ConnectionAdmitAccess).admit !== 'function') {
       return false
